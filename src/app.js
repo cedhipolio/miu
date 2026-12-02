@@ -11793,6 +11793,14 @@ function _tagDec(v){
 
 function hexRgb(h){ const m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h)||["","c0","00","00"]; return {r:parseInt(m[1],16)/255,g:parseInt(m[2],16)/255,b:parseInt(m[3],16)/255}; }
 function pdfEsc(s){ return String(s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)"); }
+/* v1.106 — Ced (with the exported file): a redline reading "INSTALLED (TOP" — one open bracket, no close —
+   "is not rendering when saved". pdf-lib's PDFString.of() writes its text between ( ) AS GIVEN, and a
+   literal string in PDF ends at the bracket that balances its first one: the unmatched "(" swallowed
+   the rest of the annotation's dictionary — the /DA, the flags and the appearance — so the viewer had
+   nothing to draw and the file itself was damaged from there on. What a person typed is now written as
+   a hex string (any bracket, backslash or non-Latin character is safe in one), and every other string
+   built from data is escaped. */
+function pdfTextStr(s){ return PDFLib.PDFHexString.fromText(String(s==null?"":s)); }
 async function exportPdf(){
   if(!window.PDFLib){ setStatus("PDF library (pdf-lib) not loaded.",true); return; }
   if(!S.docBytes){ setStatus("No source PDF loaded.",true); return; }
@@ -11910,7 +11918,7 @@ async function exportPdf(){
          point of the rule is the file somebody else opens: a photo has to arrive as an annotation
          they can move or delete. */
       if(o&&o.flat&&o.kind!=="img"){ flattenInto(pg,apRef,rect,matrix,bw,bh); return; }
-      if(o&&o.subj)dict.Subj=PDFString.of(String(o.subj));
+      if(o&&o.subj)dict.Subj=pdfTextStr(o.subj);
       annotsOf(pg).push(ctx.register(ctx.obj(dict)));
     }
 
@@ -12208,9 +12216,9 @@ async function exportPdf(){
         text:String(a.text)});
       const _dict={
         Type:"Annot", Subtype:"FreeText", Rect:rect,
-        Contents:PDFString.of(String(a.text)), DA:PDFString.of(da), Q:(a.align==="center"?1:a.align==="right"?2:0),
-        F:4, T:PDFString.of(author), CA:1, Border:[0,0,0],
-        MARL:PDFString.of("1"), MAData:PDFString.of(_tagEnc(tag)),
+        Contents:pdfTextStr(a.text), DA:PDFString.of(da), Q:(a.align==="center"?1:a.align==="right"?2:0),
+        F:4, T:PDFString.of(pdfEsc(author)), CA:1, Border:[0,0,0],
+        MARL:PDFString.of("1"), MAData:PDFString.of(pdfEsc(_tagEnc(tag))),
         AP: ctx.obj({ N: ap })
       };
       emitMark(a,pg,ap,rect,matrix,boxW,BH,_dict);
@@ -12314,8 +12322,8 @@ async function exportPdf(){
       const dict={
         Type:"Annot", Rect:rect,
         C:[col[0],col[1],col[2]],
-        F:4, T:PDFString.of(author), Border:[0,0,sw], CA:1,
-        MARL:PDFString.of("1"), MALine:PDFString.of(_tagEnc(ltag)),
+        F:4, T:PDFString.of(pdfEsc(author)), Border:[0,0,sw], CA:1,
+        MARL:PDFString.of("1"), MALine:PDFString.of(pdfEsc(_tagEnc(ltag))),
         AP: ctx.obj({ N: ap })
       };
       if(simple){ dict.Subtype="Line"; dict.L=[P[0][0],P[0][1],P[1][0],P[1][1]];
@@ -12496,10 +12504,10 @@ async function exportPdf(){
       const tag=Object.assign({}, _cleanA(a), {text:String(a.text||"")});
       const _dict={
         Type:"Annot", Subtype:(shapeOf(a)==="ellipse"?"Circle":"Square"), Rect:rect,
-        Contents:PDFString.of(String(a.text||"")),
+        Contents:pdfTextStr(a.text||""),
         C:[col[0],col[1],col[2]], IC:[fill[0],fill[1],fill[2]], CA:1,
-        F:4, T:PDFString.of(author), Border:[0,0,sw],
-        MARL:PDFString.of("1"), MAData:PDFString.of(_tagEnc(tag)),
+        F:4, T:PDFString.of(pdfEsc(author)), Border:[0,0,sw],
+        MARL:PDFString.of("1"), MAData:PDFString.of(pdfEsc(_tagEnc(tag))),
         AP: ctx.obj({ N: ap })
       };
       emitMark(a,pg,ap,rect,(phi?[cth,sth,-sth,cth,0,0]:null),BW,BH,_dict);
@@ -12562,9 +12570,9 @@ async function exportPdf(){
          riding: a photo the picture editor had touched put a whole second copy of itself in its own
          tag, and the tag then could not be read back at all. */
       const itag=_stripPicBytes(Object.assign({}, _cleanA(a), {kind:"img"}));
-      const _dict={ Type:"Annot", Subtype:"Stamp", Rect:rect, F:4, T:PDFString.of(author),
+      const _dict={ Type:"Annot", Subtype:"Stamp", Rect:rect, F:4, T:PDFString.of(pdfEsc(author)),
         CA:1, Border:[0,0,0], Name:PDFName.of("Photo"),
-        MARL:PDFString.of("1"), MAPhoto:PDFString.of(_tagEnc(itag)),
+        MARL:PDFString.of("1"), MAPhoto:PDFString.of(pdfEsc(_tagEnc(itag))),
         AP: ctx.obj({ N: ap }) };
       emitMark(a,pg,ap,rect,(phi?[cth,sth,-sth,cth,0,0]:null),bw,bh,_dict);
     };
@@ -13456,13 +13464,27 @@ async function detachOurRedlines(u8){
       /* BACKWARDS, because removing shifts every index after it */
       for(let i=arr.size()-1;i>=0;i--){
         let d=null;
-        try{ d=arr.lookup(i); }catch(e){ continue; }
-        if(!d||!d.get){ other++; continue; }
+        /* v1.106 — an annotation the parser cannot read at all draws nothing in any viewer and stops a
+           careful reader there; the one found in Ced's file was a pre-v1.106 redline broken by an unmatched
+           "(" (see below). It is taken off the page; our own marks come back from the payload. */
+        try{ d=arr.lookup(i); }catch(e){ d=null; }
+        if(!d||!d.get){ try{ arr.remove(i); removed++; LOG("removed an unreadable annotation on page",pi+1); }catch(_){ other++; } continue; }
         const mine=(str(d.get(PDFName.of("MARL")))||str(d.get(PDFName.of("RFDSRL"))));
         const blob=(str(d.get(PDFName.of("MAData")))||str(d.get(PDFName.of("RFDSData"))));
         const lblob=(str(d.get(PDFName.of("MALine")))||str(d.get(PDFName.of("RFDSLine"))));
         const pblob=(str(d.get(PDFName.of("MAPhoto")))||str(d.get(PDFName.of("RFDSPhoto"))));
-        if(!mine&&!blob&&!lblob&&!pblob){ other++; continue; }   /* somebody else's — leave it */
+        /* v1.106 — a redline written by a build before v1.106 whose text had an unmatched "(": its string
+           ran on and swallowed the rest of its own dictionary (the /DA, the flags, the appearance and our
+           own keys), so it is ours but no longer says so. Its Contents carries the tell — the swallowed
+           "/DA (" — and the mark itself comes back from the document payload, so the broken shell goes. */
+        if(!mine&&!blob&&!lblob&&!pblob){
+          const c=str(d.get(PDFName.of("Contents")))||"";
+          if(/\n?\/DA \(|\/MARL \(|\/MAData \(|\/RFDSRL \(/.test(c)){
+            try{ arr.remove(i); removed++; LOG("removed a redline damaged by an unmatched bracket:",JSON.stringify(c.split("\n")[0].slice(0,60))); }catch(e){}
+            continue;
+          }
+          other++; continue;   /* somebody else's — leave it */
+        }
         /* A PHOTO, and it depends on whether its picture can be got back. The annotation's tag carries
            the box but NOT the bitmap; the Subject payload does carry `src`, because `_cleanA` keeps it.
            So: payload present -> detach the annotation and restore the photo whole, editable, one copy.

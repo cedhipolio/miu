@@ -35,6 +35,7 @@
         "guard.js",
         "fonts.js",
         "app.js",
+        "fonts-metric.js",
         "ma.js",
         "stamp.js",
         "toolpop.js",
@@ -65,9 +66,9 @@
       ],
       {
         "data-title": "RFDS Redlining Tool",
-        "data-sha": "d499cc72a8c9",
-        "data-bytes": "1478798",
-        "data-embedded": "2026-11-20"
+        "data-sha": "c782ed0576aa",
+        "data-bytes": "1480275",
+        "data-embedded": "2026-12-01"
       }
     ]
   ],
@@ -83,6 +84,7 @@
     "customtools.js",
     "wsfallback.js",
     "harden.js",
-    "workspace.js"
+    "workspace.js",
+    "fonts-metric.js"
   ]
 }
