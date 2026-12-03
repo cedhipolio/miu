@@ -8,7 +8,8 @@
         "ma.css",
         "toolpop.css",
         "selbar.css",
-        "ds.css"
+        "ds.css",
+        "motion.css"
       ]
     ],
     [
@@ -43,6 +44,7 @@
         "selectkit.js",
         "customtools.js",
         "wsfallback.js",
+        "motion.js",
         "harden.js"
       ]
     ],
@@ -66,9 +68,9 @@
       ],
       {
         "data-title": "RFDS Redlining Tool",
-        "data-sha": "c782ed0576aa",
-        "data-bytes": "1480275",
-        "data-embedded": "2026-12-01"
+        "data-sha": "87824dbe7cd3",
+        "data-bytes": "1485203",
+        "data-embedded": "2026-12-03"
       }
     ]
   ],
@@ -85,6 +87,7 @@
     "wsfallback.js",
     "harden.js",
     "workspace.js",
-    "fonts-metric.js"
+    "fonts-metric.js",
+    "motion.js"
   ]
 }

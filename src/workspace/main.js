@@ -139,8 +139,9 @@ function seedLook(tool,L){
   try{ LOOK_KEYS.forEach(k=>{ const v=L[k]; if(v==null)localStorage.removeItem(PRE[tool]+"."+k); else localStorage.setItem(PRE[tool]+"."+k,v); });
        if(L.theme!=null)localStorage.setItem(THEME_K[tool],L.theme); }catch(e){}
 }
-function applyLook(t,L){
+function applyLook(t,L,opts){
   const w=twin(t), d=tdoc(t); if(!w||!d||!L)return;
+  const live=!!(opts&&opts.live);
   const J=v=>{ try{ return JSON.parse(v||"null"); }catch(e){ return null; } };
   const step=(what,fn)=>{ try{ fn(); }catch(e){ log(what+" not matched:",e&&e.message||e); } };
   const sig=JSON.stringify(Object.assign({},L,{rail:undefined,pv:undefined,facing:undefined,doc:undefined}));
@@ -149,6 +150,9 @@ function applyLook(t,L){
     step("colour theme",()=>{ w.setPaletteById(L.paletteId||"pal-ontel");
       const c=J(L.customPair); if(c&&c.a)w.applyCustom(c.a,c.d); });
     step("tune",()=>{ const u=J(L.themeTune)||{}; w.setThemeTune("sat",u.sat!=null?u.sat:100); w.setThemeTune("bri",u.bri!=null?u.bri:100); });
+    if(live){ step("saved themes",()=>{ const v=L.customThemes, k=PRE[t.tool]+".customThemes";
+        if(v==null)localStorage.removeItem(k); else localStorage.setItem(k,v); try{ w._palRender&&w._palRender(); }catch(e){} });
+      t.applied=null; return; }
     step("ribbon",()=>{ RIB_KEYS.forEach(k=>{ const v=L[k];
         if(v==null)localStorage.removeItem(PRE[t.tool]+"."+k); else localStorage.setItem(PRE[t.tool]+"."+k,v); });
       w.restoreRibbonPrefs(); });
@@ -167,6 +171,34 @@ function applyLook(t,L){
     if(!L.doc||d.documentElement.classList.contains("nodoc"))return;
     const on=d.body.classList.contains("railon");
     if(on!==L.rail){ const b=d.getElementById("railToggle"); if(b&&!b.disabled)b.click(); } });
+}
+
+/* v1.109 — THE LOOK FOLLOWS AS YOU CHANGE IT, NOT ONLY WHEN YOU CROSS. Ced: "themes on rfds tool and miu
+   should carry over to one another". Since v79 the arriving tab took the leaving tab's look at a switch,
+   so inside one session the two always matched on screen — but a theme chosen in one tool was saved only
+   under that tool's name until you crossed. Reload in that state (or a tab reloading through its Home) and
+   Mark It Up booted in its old theme and handed that to the RFDS tab: the choice was lost. Now every theme
+   change — day/night, colour theme, custom colours, the tune dials, a saved theme — is passed to every
+   other tab the moment it is made (spares too), through that tab's own functions, so both tools hold and
+   save the same look at all times. */
+let _lookSync=false;
+const LOOK_FNS=["applyPalette","applyThemeMode","applyCustom","setThemeTune","saveCustomTheme","deleteCustomTheme"];
+function broadcastLook(src){
+  if(_lookSync||!src||!src.ready)return;
+  const L=lookOf(src); if(!L)return;
+  WS.look=L;
+  _lookSync=true;
+  try{ [...WS.tabs,...Object.values(WS.spare||{})].forEach(o=>{ if(o&&o!==src&&o.ready)applyLook(o,L,{live:true}); }); }
+  finally{ _lookSync=false; }
+}
+function hookLook(t){
+  const w=twin(t); if(!w||w.__wsLook)return; w.__wsLook=true;
+  let q=0;
+  LOOK_FNS.forEach(n=>{ const f=w[n]; if(typeof f!=="function"||f.__ws)return;
+    const g=function(){ const r=f.apply(this,arguments);
+      if(!_lookSync){ clearTimeout(q); q=setTimeout(()=>{ try{ broadcastLook(t); }catch(e){ log("look not passed on:",e&&e.message||e); } },40); }
+      return r; };
+    g.__ws=true; w[n]=g; });
 }
 
 /* ---- dressing a tab: the switch, the logo switch, Shift+M ------------------------------------------ */
@@ -197,8 +229,11 @@ function dress(t){
     /* Mark It Up's COP stamp, in place of the RFDS build's own (v83) */
     if(MIU_PANEL_CSS){ const c=d.createElement("style"); c.id="wsMiuPanelCss"; c.textContent=cardVarsFor(d)+MIU_PANEL_CSS; d.head.appendChild(c); }
     try{ const sc=d.createElement("script"); sc.textContent=RFDS_STAMP_JS; d.head.appendChild(sc); }catch(e){ log("stamp card not added:",e&&e.message||e); }
+    try{ const mo=d.createElement("script"); mo.textContent=MOTION_JS; d.head.appendChild(mo); }catch(e){}
   }
   try{ interceptOpen(t); }catch(e){ log("open hook not added:",e&&e.message||e); }
+  try{ hookDrops(t); }catch(e){ log("drop hook not added:",e&&e.message||e); }
+  try{ hookLook(t); }catch(e){ log("look hook not added:",e&&e.message||e); }
   const flip=ev=>{ if(ev){ ev.preventDefault(); ev.stopPropagation(); } toggleTool(); };
   const rfds=t.tool==="rfds";
   if(rfds){

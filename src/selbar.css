@@ -351,6 +351,10 @@ body.adjusting .anno.sel.cellmark .rz.n,body.adjusting .anno.sel.cellmark .rz.s{
 .sk-g{width:18px;text-align:center;opacity:.85;font-size:var(--fs-5);line-height:1}
 .sk-l{flex:1;white-space:nowrap}
 .sk-k{color:#7f8a9c;font-size:var(--fs-3);letter-spacing:.02em}
+/* v1.109 — the box/lasso rule: a small heading and two choices under the kit */
+.sk-sep{height:1px;margin:5px 6px;background:currentColor;opacity:.14}
+.sk-cap{padding:4px 9px 2px;font-size:var(--fs-2,10px);letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+.sk-selmode .sk-g{font-weight:700}
 
 /* the printed runs a text-select drag is over */
 .tspan.sk-on{background:rgba(18,104,209,.26);border-radius:2px}

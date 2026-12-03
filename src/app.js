@@ -4827,12 +4827,18 @@ function attachPagePointer(pg,i){
          caught by the part that crosses it.
          ============================================================================================ */
       const _hits=(ax1,ay1,ax2,ay2)=>!(ax2<rx1||ax1>rx2||ay2<ry1||ay1>ry2);
+      /* v1.109 — by default the box has to hold ALL of a mark (Ced: "select tool should only select items
+         if the item was selected as a whole … add a mode where the select is when it was selected not as
+         a whole"): the choice lives in Select's ▾ menu (skSelWhole), and Alt as you let go takes the other
+         way for one drag. Touching is 6kb's rule, unchanged. */
+      const _whole=(typeof skSelWhole==="function"?skSelWhole():true)!==!!e.altKey;
+      const _holds=(ax1,ay1,ax2,ay2)=>ax1>=rx1&&ax2<=rx2&&ay1>=ry1&&ay2<=ry2;
       S.annos.forEach(a=>{
         if(a.page!==i)return;
         if(maLayerHidden(a))return;                       /* a hidden layer is not selectable */
         if(a.lock||a.flat)return;                         /* nor is a locked or flattened mark */
-        const x0=a.nx||0, y0=a.ny||0;
-        if(_hits(x0,y0,x0+(a.nw||0),y0+(a.nh||0)))S.selMulti.add(a.id);
+        const bx=(typeof skMarkBox==="function")?skMarkBox(a,pg):[a.nx||0,a.ny||0,(a.nx||0)+(a.nw||0),(a.ny||0)+(a.nh||0)];
+        if(_whole?_holds(bx[0],bx[1],bx[2],bx[3]):_hits(bx[0],bx[1],bx[2],bx[3]))S.selMulti.add(a.id);
       });
       S.lines.forEach(l=>{
         if(l.page!==i)return;
@@ -4841,6 +4847,7 @@ function attachPagePointer(pg,i){
         /* any segment that enters the box catches the stroke; the bounding box alone would catch a
            long diagonal whose line never comes near the marquee */
         let got=false;
+        if(_whole){ if(pts.every(p=>p[0]>=rx1&&p[0]<=rx2&&p[1]>=ry1&&p[1]<=ry2))S.selMultiL.add(l.id); return; }
         for(let k=0;k<pts.length&&!got;k++){
           const p=pts[k];
           if(p[0]>=rx1&&p[0]<=rx2&&p[1]>=ry1&&p[1]<=ry2){ got=true; break; }
@@ -7421,6 +7428,7 @@ function layoutAnnos(){
   try{ maLayerStamp(); }catch(e){}     /* 6jc — a new mark joins the layer being drawn into */
   _sawGroup=false;
   try{ clearGroupFrame(); }catch(e){}   /* 6g1 — redrawn from paintMulti once the marks are placed */
+  try{ ensureGroupFrameSoon(); }catch(e){}   /* v1.109 — …and by the guard, when nothing calls paintMulti */
   document.querySelectorAll(".annolayer,.annolayer-under").forEach(l=>l.innerHTML="");
   /* ==============================================================================================
      6k2 — THE PAGE IS MEASURED ONCE PER LAYOUT, NOT ONCE PER MARK.
@@ -9001,6 +9009,23 @@ function paintMulti(){
    everything selected at once.
    ================================================================================================= */
 function clearGroupFrame(){ document.querySelectorAll(".gframe").forEach(n=>n.remove()); }
+/* v1.109 — THE GROUP ALWAYS WEARS ITS FRAME. Ced: "grouped items should always have the group dragger.
+   sometimes it gets lost when dragging or using ctrl shortcuts". Every re-layout takes the frame down and
+   left it to paintMulti to put back — and an undo, a redo, a nudge or a paste re-lays the marks without
+   that call, so the group stayed selected with no frame to drag it by. A guard now runs after every
+   re-layout, every key let go and every pointer let go: whenever two or more marks are selected the
+   frame is drawn again round where they now are — one paint per frame, however many asked. */
+let _gfQ=0, _gfPtr=false;
+function ensureGroupFrame(){
+  _gfQ=0;
+  if(_gfPtr)return;          /* mid-gesture: the drag paints its own frame, and the release asks again */
+  if(multiCount()<2){ if(document.querySelector(".gframe"))clearGroupFrame(); return; }
+  paintGroupFrame();
+}
+function ensureGroupFrameSoon(){ if(_gfQ)return; _gfQ=requestAnimationFrame(()=>{ try{ ensureGroupFrame(); }catch(e){ _gfQ=0; } }); }
+window.addEventListener("pointerdown",()=>{ _gfPtr=true; },true);
+["keyup","pointerup","pointercancel"].forEach(ev=>window.addEventListener(ev,()=>{ if(ev!=="keyup")_gfPtr=false;
+  setTimeout(()=>{ try{ ensureGroupFrameSoon(); }catch(e){} },0); },true));
 function paintGroupFrame(){
   clearGroupFrame();
   if(multiCount()<2)return;

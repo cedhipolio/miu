@@ -1,0 +1,79 @@
+/* =================================================================================================
+   motion.css — v1.107. Ced: "add subtle animations in changing tabs, in clicking icons, in dropdowns, to
+   make the tool more intuitive and more immersive."
+
+   Three rules kept every one of these honest:
+   · NOTHING MOVES THE LAYOUT. Every effect is opacity or the independent `scale` / `translate`
+     properties, which compose with an element's own `transform` instead of replacing it — so a rotated
+     handle stays rotated, a centred toast stays centred, and nothing in the ribbon shifts by a pixel
+     (Ced's standing rule: the toolbars must not move).
+   · SHORT. 120–220ms, ease-out in, nothing that makes you wait for the tool.
+   · OFF when the system asks for less motion.
+   It is the last stylesheet in the pack, and the RFDS tab receives it with the rest of Mark It Up's.
+   ================================================================================================= */
+@media (prefers-reduced-motion: no-preference){
+  :root{ --mo-out:cubic-bezier(.2,.8,.2,1); --mo-pop:cubic-bezier(.2,.9,.3,1.25); }
+
+  /* ---- a press: every icon, ribbon and bar button gives under the finger (motion.js adds .mo-tap) ---- */
+  @keyframes moTap{ 0%{scale:1} 35%{scale:.9} 100%{scale:1} }
+  /* !important: a control with an animation of its own (a tab sliding in, a pulsing chip) still gives */
+  .mo-tap{ animation:moTap .2s var(--mo-out) !important }
+
+  /* ---- v1.108 — and whatever is clickable answers the pointer before it is pressed: buttons, chips,
+     swatches, page thumbnails, links, the tab strip — a soft brighten, nothing that moves ---- */
+  button:not(:disabled), [role=button], [role=tab], [role=menuitem], [role=option], summary, a[href],
+  .sb-mi, .sb-b, .mtab, .tp-sw, .tp-chip, #rail .rt, .page-btn, .pm-sw, .chip, .seg > *, label:has(> input[type=checkbox]){
+    transition-property:background-color,border-color,color,box-shadow,opacity,translate,filter;
+    transition-duration:.15s; transition-timing-function:var(--mo-out) }
+  .sb-mi:hover, .tp-chip:hover, #rail .rt:hover, .page-btn:hover, .pm-sw:hover, .chip:hover, [role=option]:hover{ filter:brightness(1.08) }
+  /* the rail's page thumbnails and the theme chips lift like the bar buttons */
+  #rail .rt:hover, .pm-sw:hover, .chip:hover{ translate:0 -1px }
+
+  /* ---- a tool switched on: its button settles in, so you see which one you picked ---- */
+  @keyframes moOn{ 0%{scale:.86} 60%{scale:1.06} 100%{scale:1} }
+  #toolbar button.on, #miniBar button.on, .rib button.on{ animation:moOn .24s var(--mo-pop) }
+
+  /* ---- things that open: bars, menus, pickers, cards, dialogs — they rise in, they don't blink in ---- */
+  @keyframes moPop{ from{opacity:0; translate:0 6px; scale:.97} to{opacity:1; translate:0 0; scale:1} }
+  @keyframes moDrop{ from{opacity:0; translate:0 -6px; scale:.98} to{opacity:1; translate:0 0; scale:1} }
+  @keyframes moFade{ from{opacity:0} to{opacity:1} }
+  @keyframes moSideR{ from{opacity:0; translate:14px 0} to{opacity:1; translate:0 0} }
+  @keyframes moSideL{ from{opacity:0; translate:-14px 0} to{opacity:1; translate:0 0} }
+  @keyframes moRise{ from{opacity:0; translate:0 14px} to{opacity:1; translate:0 0} }
+
+  #annobar.show, #linebar.show, #multibar.show{ animation:moPop .16s var(--mo-out) }
+  .sb-menu, #modeMenu, .tp-picker, .cop-cal{ animation:moDrop .15s var(--mo-out); transform-origin:top }
+  .toolpop:not([hidden]){ animation:moPop .18s var(--mo-out) }
+  #palMenu.show{ animation:moDrop .18s var(--mo-out) }
+  #maPanel.show{ animation:moSideR .2s var(--mo-out) }
+  #logPanel.show{ animation:moRise .2s var(--mo-out) }
+  #marksPanel.show{ animation:moSideR .2s var(--mo-out) }
+  #selbar:not([hidden]){ animation:moRise .18s var(--mo-out) }
+  .tip-pop{ animation:moFade .14s var(--mo-out) }
+  #dlg.show{ animation:moFade .16s var(--mo-out) }
+  #dlg.show .dlg-box, #helpModal.show .az-box{ animation:moPop .2s var(--mo-pop) }
+  #helpModal.show{ animation:moFade .16s var(--mo-out) }
+  /* v1.108 — the RFDS tool's own windows: Analyze and the redline report */
+  #analyzeModal.show, #reportModal.show{ animation:moFade .16s var(--mo-out) }
+  #analyzeModal.show .az-box, #reportModal.show .az-box{ animation:moPop .22s var(--mo-pop) }
+  /* the loading overlay and the save flash ease in too */
+  #overlay.show{ animation:moFade .18s var(--mo-out) }
+  /* the rail's current page and the ribbon's open group settle when they change */
+  @keyframes moCur{ 0%{scale:.92} 100%{scale:1} }
+  #rail .rt.cur{ animation:moCur .2s var(--mo-pop) }
+
+  /* ---- hover: icon buttons lift a hair; the press above takes them back down ---- */
+  #toolbar button:not(:disabled), #annobar button, #linebar button, #multibar button, #miniBar button,
+  .selbar .sb-b, .tp-sw, .mtab{ transition-property:background-color,border-color,color,box-shadow,opacity,translate;
+    transition-duration:.15s; transition-timing-function:var(--mo-out) }
+  #toolbar button:not(:disabled):hover, #annobar button:hover, #linebar button:hover, #multibar button:hover,
+  #miniBar button:hover, .selbar .sb-b:hover{ translate:0 -1px }
+
+  /* ---- swatches and chips answer the pointer ---- */
+  .tp-sw:hover{ scale:1.12 }
+  .tp-sw{ transition-property:scale,box-shadow,border-color; transition-duration:.14s }
+
+  /* ---- a page you go to comes up softly, and a mark you select settles into its frame ---- */
+  @keyframes moSel{ from{ opacity:.55 } to{ opacity:1 } }
+  .annoui > .anno.selui{ animation:moSel .14s var(--mo-out) }
+}

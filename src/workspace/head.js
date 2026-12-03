@@ -32,6 +32,13 @@ const log=(...a)=>{ try{ console.info("[workspace]",...a); }catch(e){} };
 
 /* ---- what goes into every tab --------------------------------------------------------------------- */
 const CHILD_CSS=`@@CSS_PART@@
+/* ---- v1.109: a PDF dragged over a tab that holds a document — it will open in a new tab ---------- */
+html.ws-dropping body::after{content:"Drop to open in a new tab";position:fixed;inset:10px;z-index:2147483000;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;border:2px dashed var(--accent,#3b82f6);border-radius:14px;
+  background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent);color:var(--accent,#3b82f6);font:600 15px/1.2 system-ui,sans-serif;
+  animation:wsDropIn .14s ease-out}
+@keyframes wsDropIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html.ws-dropping body::after{animation:none}}
 /* ---- tabs: the strip sits right of the log pill, each tab wearing the pill's own look -------------- */
 #modeTabs{position:fixed;z-index:62;box-sizing:border-box;pointer-events:none;display:flex;gap:8px;align-items:center;overflow-x:auto;overflow-y:hidden;
   scrollbar-width:none}
@@ -72,6 +79,10 @@ html.ws-tabs #miuNotice,html.ws-tabs #miuPrevNote,html.ws-tabs #miuEditNote{bott
 #modeTabs .mtab.enter{animation:wsTabIn .24s cubic-bezier(.2,.9,.3,1.2) both}
 #modeTabs .mtab.leave{animation:wsTabOut .17s ease-in both;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#modeTabs .mtab.enter,#modeTabs .mtab.leave{animation:none}}
+/* v1.107 — the tab you go to lights up in step with the cross-fade */
+#modeTabs .mtab{transition:background-color .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s cubic-bezier(.2,.8,.2,1),color .22s,opacity .22s}
+#modeTabs .mtab:not(.on){opacity:.86}
+#modeTabs .mtab:not(.on):hover{opacity:1}
 #modeTabs .mtab.on{outline:1.5px solid var(--tone,var(--accent));outline-offset:-1.5px;color:var(--ink)!important}
 #modeMenu button[data-tool] i{background:var(--tone)}
 #modeTabs .mtab.mplus{justify-content:center;flex:none}
@@ -119,6 +130,8 @@ button,input,select,textarea,optgroup{font-family:inherit}
 /* Mark It Up's stamp card (#maPanel) — the RULES for it, lifted from Mark It Up's own stylesheet so the
    card in an RFDS tab is drawn by the very same CSS, filled in at start (see miuPanelCss) */
 let MIU_PANEL_CSS="", MIU_ALL_CSS="";
+/* v1.107 — the press feedback (src/motion.js), given to RFDS tabs too; Mark It Up carries its own copy */
+const MOTION_JS=@@MOTION_JS@@;
 const RFDS_STAMP_JS=@@RFDS_STAMP_JS@@;
 /* the workspace page itself: only the frames (and, until the first tab is up, the boot screen) */
 const SHELL_CSS=`
@@ -126,7 +139,7 @@ html,body{overflow:hidden!important}
 body>*:not(#wsHost):not(#boot){display:none!important}
 #wsHost{position:fixed;inset:0;z-index:1;background:inherit}
 #wsHost iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;opacity:0;visibility:hidden;
-  transition:opacity .34s ease}
+  transition:opacity .3s cubic-bezier(.2,.8,.2,1)}
 #wsHost iframe.on{opacity:1;visibility:visible}
 #wsHost iframe.leaving{visibility:visible}
 #wsHost iframe.instant{transition:none}

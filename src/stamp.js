@@ -800,6 +800,32 @@ async function _copRescaleAll(gid){
   try{ setStatus(n+" stamp"+(n===1?"":"s")+" resized together and placed in clear space again."); }catch(e){}
   return n;
 }
+/* v1.110 — UPDATE PUTS EVERY STAMP BACK WHERE IT BELONGS. Ced: "update stamp should realign all stamps if
+   they are not on the correct position or if they are outside the pages". Update rewrote a stamp in place
+   and kept its top-left, so a stamp that had been nudged, left behind by a resize, or carried half off the
+   sheet stayed there. Each stamp Update touches is now measured against the spot the placer would give it
+   (the same search a new stamp uses, for the size it is now): more than a point and a half away, or any
+   part of it off the page, and the whole stamp — box and lines together — moves there. */
+const COP_REALIGN_PT=1.5;
+async function copRealign(gids,place){
+  let n=0;
+  for(const g of gids){
+    const p=copPartsOf(g); if(!p.box)continue;
+    const pi=p.box.page, d=copPageDims(pi);
+    const parts=(S.annos||[]).filter(a=>a.group===g&&a.copRole);
+    const sp={w:(p.box.nw||0)*d.w, h:(p.box.nh||0)*d.h}; if(!(sp.w>1&&sp.h>1))continue;
+    let at=null; try{ at=await copFindSpot(pi,sp,place||"auto"); }catch(e){ at=null; }
+    if(!at)continue;
+    const tx=Math.max(0,Math.min(1-(p.box.nw||0),at.nx)), ty=Math.max(0,Math.min(1-(p.box.nh||0),at.ny));
+    const out=parts.some(a=>(a.nx||0)<-1e-4||(a.ny||0)<-1e-4||(a.nx||0)+(a.nw||0)>1+1e-4||(a.ny||0)+(a.nh||0)>1+1e-4);
+    const off=Math.abs(tx-p.box.nx)*d.w>COP_REALIGN_PT||Math.abs(ty-p.box.ny)*d.h>COP_REALIGN_PT;
+    if(!out&&!off)continue;
+    const dx=tx-p.box.nx, dy=ty-p.box.ny;
+    parts.forEach(a=>{ a.nx=(a.nx||0)+dx; a.ny=(a.ny||0)+dy; });
+    n++;
+  }
+  return n;
+}
 async function copPlaceOn(pi,f){
   copRemoveFrom(pi);                      /* 6kl — one stamp per page, always the newest */
   const rec=copRec(f,pi,(S.copKrel>0&&S.copKrel!==1)?copKFor(pi):undefined);
@@ -1166,7 +1192,7 @@ function maRenderStampTab(body){
     /* v75 — one painted frame per page, nothing more: the bar keeps up with the work, never slows it */
     const beat=()=>new Promise(r=>{ let done=false; const go=()=>{ if(!done){ done=true; r(); } };
       try{ requestAnimationFrame(go); }catch(e){} setTimeout(go,30); });
-    let placed=0;
+    let placed=0, realigned=0;
     /* v72 — Ced: "stamping the tool should be one step, not each page. so undo and redo should not
        one page per undo, it should be instant." Every page's placement went through `historyBatch`,
        which pushes an entry of its own, so a 16-page run took 16 undos to take back. The whole run is
@@ -1175,7 +1201,8 @@ function maRenderStampTab(body){
     _histBatch++; window._maBulk=true;
     try{
       const now={status:stSel.value, gc:f.gc, poc:f.poc, date:dtIn.value.trim()||copToday(), font:copFace(f)};
-      if(p.update.length){ prog.step(0,nAll,"stamps"); p.update.forEach(g=>copApplyTo(g,now)); await beat(); }
+      if(p.update.length){ prog.step(0,nAll,"stamps"); p.update.forEach(g=>copApplyTo(g,now));
+        realigned=await copRealign(p.update,(f&&f.place)||"auto"); await beat(); }
       let k=p.update.length?1:0;
       for(const pi of p.place){
         setStatus(`Stamping page ${pi+1} of ${S.pages.length}…`);
@@ -1192,6 +1219,7 @@ function maRenderStampTab(body){
     const parts=[];
     if(placed)parts.push(placed===1?`stamped page ${p.place[0]+1}`:`stamped ${placed} pages`);
     if(p.update.length)parts.push(`updated ${p.update.length} stamp${p.update.length===1?"":"s"}`);
+    if(realigned)parts.push(`realigned ${realigned}`);
     setStatus(parts.length?(parts.join(" and ").replace(/^./,c=>c.toUpperCase())+"."):"Nothing to do.");
     try{ await prog.done(parts.length?parts.join(" · ").replace(/^./,c=>c.toUpperCase()):"Nothing to do"); }catch(e){}
     relabel();

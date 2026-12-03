@@ -317,6 +317,50 @@ function interceptOpen(t){
   };
   wrapped.__ws=true; wrapped.__orig=orig; w.loadPdf=wrapped;
 }
+/* v1.109 — A PDF DROPPED ON THE TOOL OPENS IN A TAB OF ITS OWN. Ced: "dragging a pdf on the ui should open
+   a new tab for that pdf". A drop used to go to the tab it landed on and replace what was open there (or,
+   over a page, do nothing). Now each tab's window catches the drop before the tool sees it: dropped on a
+   tab that already holds a document, or several dropped together, every PDF opens in a new tab — of the
+   tool its name says (RFDS or Mark It Up), else the tool it was dropped on, and autoRoute reads the pages
+   as for any other file. The first PDF dropped on an empty tab opens right there — that is its new tab.
+   Drops a tool asks for itself (the RFDS transfer slots, a dialog, a photo) are left to it. */
+const isPdfFile=f=>f&&(/\.pdf$/i.test(f.name||"")||f.type==="application/pdf");
+function dropFiles(e){ const dt=e.dataTransfer; return dt&&dt.files?[...dt.files].filter(isPdfFile):[]; }
+function ownDrop(e){ const el=e.target&&e.target.closest?e.target:null;
+  return !!(el&&el.closest('[id$="Modal"],.modal,.xf-slot,[role="dialog"],input[type="file"]')); }
+async function openInNewTab(src,file){
+  const want=(!window.__MIU_NOROUTE&&nameRoute(file.name))||src.tool;
+  let dst=claimSpare(want);
+  if(!dst){ dst=await newTab(want); await dst.readyP; }
+  if(!dst.ready)return null;
+  const w=twin(dst); const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
+  await activate(dst.id);
+  try{ await open.call(w,file); }catch(e){ log("drop open failed:",e&&e.message||e); }
+  renderTabs(true);
+  return dst;
+}
+function hookDrops(t){
+  const w=twin(t), d=tdoc(t); if(!w||!d||w.__wsDrop)return; w.__wsDrop=true;
+  const hasFiles=e=>{ const ty=e.dataTransfer&&e.dataTransfer.types; return !!ty&&[...ty].includes("Files"); };
+  let leaveT=0;
+  const on=v=>{ try{ d.documentElement.classList.toggle("ws-dropping",v); }catch(e){} };
+  w.addEventListener("dragover",e=>{ if(!hasFiles(e)||ownDrop(e))return; e.preventDefault(); clearTimeout(leaveT);
+    if(docInfo(t)){ on(true); try{ e.dataTransfer.dropEffect="copy"; }catch(_){} } },true);
+  w.addEventListener("dragleave",()=>{ clearTimeout(leaveT); leaveT=setTimeout(()=>on(false),80); },true);
+  w.addEventListener("drop",e=>{
+    on(false);
+    if(ownDrop(e))return;
+    const files=dropFiles(e); if(!files.length)return;
+    const full=!!docInfo(t);
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    try{ const dz=d.getElementById("drop"); dz&&dz.classList.remove("over"); }catch(_){}
+    (async()=>{
+      let first=full?0:1;
+      if(!full){ try{ const ow=twin(t); await ow.loadPdf(files[0]); }catch(_){} }
+      for(let i=first;i<files.length;i++){ await openInNewTab(t,files[i]); }
+    })();
+  },true);
+}
 async function handOff(src,want,file){
   _routing=true;
   try{

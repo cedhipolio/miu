@@ -28,6 +28,28 @@ const SK_PAGE_STATUS=setStatus;
    to share with them.
    ================================================================================================= */
 
+/* v1.109 — HOW MUCH OF A MARK THE BOX HAS TO TAKE. Ced: "select tool should only select items if the item
+   was selected as a whole. add this mode as a default and add a mode where the select is when it was
+   selected not as a whole." Two ways, a choice in this menu, remembered (and shared with the RFDS tool):
+     Whole items   (default)  a mark is picked up only when the box — or the lasso — holds all of it
+     Touching items           a mark is picked up as soon as the box touches it (6kb's rule)
+   Holding Alt as you let go takes the other way for that one drag. */
+const SK_WHOLE_KEY="ma.selectWhole";
+function skSelWhole(){ try{ return localStorage.getItem(SK_WHOLE_KEY)!=="0"; }catch(e){ return true; } }
+function skSetSelWhole(v){
+  try{ localStorage.setItem(SK_WHOLE_KEY,v?"1":"0"); }catch(e){}
+  setStatus(v?"Select picks up whole items only — the box has to hold all of a mark. Alt as you let go: touching.":
+              "Select picks up whatever the box touches. Alt as you let go: whole items only.");
+}
+/* the mark's extent on its page, as the page draws it (an auto-sized text box has no nw/nh of its own) */
+function skMarkBox(a,pg){
+  const d=document.querySelector(`.anno[data-id="${a.id}"]`);
+  const W=pg&&pg.offsetWidth||1, H=pg&&pg.offsetHeight||1;
+  const w=d&&d.offsetWidth?d.offsetWidth/W:(a.nw||0), h=d&&d.offsetHeight?d.offsetHeight/H:(a.nh||0);
+  const x=a.nx||0, y=a.ny||0;
+  return [x,y,x+w,y+h];
+}
+
 const SK_TOOLS=[
   {mode:"select",  label:"Rectangle Select", key:"V",        glyph:"⬚"},
   {mode:"lasso",   label:"Lasso Select",     key:"Shift+O",  glyph:"⥁"},
@@ -66,6 +88,21 @@ function skMenu(anchor){
     const k=document.createElement("span"); k.className="sk-k"; k.textContent=t.key||"";
     b.appendChild(g); b.appendChild(l); b.appendChild(k);
     b.onclick=()=>{ m.remove(); skPick(t.mode); };
+    m.appendChild(b);
+  });
+  /* v1.109 — what a box or a lasso picks up */
+  const sep=document.createElement("div"); sep.className="sk-sep"; m.appendChild(sep);
+  const cap=document.createElement("div"); cap.className="sk-cap"; cap.textContent="Box and lasso pick up · Alt flips"; m.appendChild(cap);
+  const whole=skSelWhole();
+  [[true,"Whole items only","Default"],[false,"Touching items",""]].forEach(([v,lbl,key])=>{
+    const b=document.createElement("button");
+    b.type="button"; b.className="sb-mi sk-mi sk-selmode"+(whole===v?" on":""); b.dataset.whole=v?"1":"0";
+    b.setAttribute("role","menuitemradio"); b.setAttribute("aria-checked",whole===v?"true":"false");
+    const g=document.createElement("span"); g.className="sk-g"; g.textContent=whole===v?"✓":"";
+    const l=document.createElement("span"); l.className="sk-l"; l.textContent=lbl;
+    const k=document.createElement("span"); k.className="sk-k"; k.textContent=key;
+    b.appendChild(g); b.appendChild(l); b.appendChild(k);
+    b.onclick=()=>{ m.remove(); skSetSelWhole(v); };
     m.appendChild(b);
   });
   document.body.appendChild(m);
@@ -165,7 +202,7 @@ function skLasso(ev,pg,i){
     if(Math.abs(p[0]-last[0])+Math.abs(p[1]-last[1])<0.002)return;   /* one point per few pixels */
     pts.push(p); paint();
   };
-  const up=()=>{
+  const up=(e)=>{
     window.removeEventListener("pointermove",move); window.removeEventListener("pointerup",up);
     path.remove();
     if(pts.length<3){ setStatus("Lasso — draw round what you want to select."); return; }
@@ -178,13 +215,21 @@ function skLasso(ev,pg,i){
       }
       return c;
     };
+    /* v1.109 — whole items: every corner of a mark, every point of a stroke inside the loop;
+       touching: its middle, any corner, or any point of a stroke */
+    const whole=skSelWhole()!==!!(e&&e.altKey);
     S.annos.forEach(a=>{ if(a.page!==i)return;
-      const d=document.querySelector(`.anno[data-id="${a.id}"]`);
-      const cw=d?d.offsetWidth/w:(a.nw||0), ch=d?d.offsetHeight/h:(a.nh||0);
-      if(inside(a.nx+cw/2,a.ny+ch/2))S.selMulti.add(a.id); });
+      if(a.lock||a.flat)return;
+      try{ if(maLayerHidden(a))return; }catch(_){}
+      const [x0,y0,x1,y1]=skMarkBox(a,pg);
+      const cs=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]];
+      const got=whole?cs.every(q=>inside(q[0],q[1])):(inside((x0+x1)/2,(y0+y1)/2)||cs.some(q=>inside(q[0],q[1])));
+      if(got)S.selMulti.add(a.id); });
     S.lines.forEach(l=>{ if(l.page!==i)return;
+      if(l.lock||l.flat)return;
       const p=linePts(l); const mid=p[Math.floor(p.length/2)];
-      if(inside(mid[0],mid[1])||p.every(q=>inside(q[0],q[1])))S.selMultiL.add(l.id); });
+      const got=whole?p.every(q=>inside(q[0],q[1])):(inside(mid[0],mid[1])||p.some(q=>inside(q[0],q[1])));
+      if(got)S.selMultiL.add(l.id); });
     paintMulti();
     const n=multiCount();
     setStatus(n?`${n} mark${n===1?"":"s"} selected.`:"Nothing inside the lasso.");
@@ -2971,7 +3016,7 @@ function skEdWire(a,cv,g,ov,orig,bar,bar2,stage,box,foot,wrap,ring,opts){
     b.textContent=label; b.onclick=fn; foot.appendChild(b); return b;
   };
   mkf("Cancel",()=>{ close(); });
-  mkf("Save",()=>{
+  const saveEdit=()=>{
     /* v65 — A CROP BOX STILL UP WHEN SAVE IS PRESSED IS A CROP. Ced: "make the crop auto apply when
        saved no need to approve." The box only differs from the picture's edges if it was moved, so a
        box that was never touched cuts nothing. */
@@ -3029,8 +3074,26 @@ function skEdWire(a,cv,g,ov,orig,bar,bar2,stage,box,foot,wrap,ring,opts){
       setStatus("Picture updated.");
     }catch(e){ setStatus("Could not save that edit: "+(e&&e.message||e),true); }
     close();
-  },true);
-  wrap.addEventListener("pointerdown",e=>{ if(e.target===wrap)close(); });
+  };
+  mkf("Save",saveEdit,true);
+  /* v1.109 — A CLICK OUTSIDE KEEPS THE EDIT. Ced: "in picture edit in miu, when the user accidentally clicked
+     outside the tab/ui, retain the edit and make it allowable for them to undo and redo once they went
+     back to the edit mode." A press on the dimmed backdrop used to be Cancel, and everything done in
+     the editor went with it. Now, if anything was changed, it is SAVED to the picture — one step in the
+     sheet's own Undo — and the editor's undo and redo stacks are kept with the picture (skEditRemember),
+     so opening the editor again shows the edit with every step still undoable and redoable. Nothing
+     changed: it just closes. Cancel and Escape still mean "throw this away". A picture being edited for
+     someone else (a snapshot, opts.onSave) keeps its draft the same way and is handed back as a save. */
+  let _U0=0, _T0;
+  const markOpen=()=>{ _U0=undo.length; _T0=undo[undo.length-1]; };
+  const dirty=()=>picChanged||undo.length!==_U0||undo[undo.length-1]!==_T0||(objs&&objs.length>0)||
+    !!(cropBox&&(cropBox.x>0.5||cropBox.y>0.5||cropBox.x+cropBox.w<cv.width-0.5||cropBox.y+cropBox.h<cv.height-0.5));
+  wrap.addEventListener("pointerdown",e=>{ if(e.target!==wrap)return;
+    if(!dirty()){ close(); return; }
+    saveEdit();
+    try{ toast("Edit kept — open the picture editor again to undo or redo it"); }catch(_){}
+    try{ setStatus("Picture edit kept. Open the editor again and Undo / Redo pick up where you left off."); }catch(_){}
+  });
   function keys(e){
     if(!SK_ED)return;
     const k=(e.key||"").toLowerCase();
@@ -3051,7 +3114,7 @@ function skEdWire(a,cv,g,ov,orig,bar,bar2,stage,box,foot,wrap,ring,opts){
   /* 6nl — the dock reserves its room BEFORE the first fit, or the picture is fitted to a stage
      that is about to get shorter and ends up hanging past the bottom of it. */
   try{ _fitDock&&_fitDock(); }catch(e){}
-  fitZoom(); setTool("erase"); say(); syncHist();
+  fitZoom(); setTool("erase"); say(); syncHist(); markOpen();
   /* 6gs — and the history this picture already has comes back with it: this session's if the editor
      has been open on it before, otherwise the tail written to the browser last time. */
   (async()=>{
@@ -3061,7 +3124,7 @@ function skEdWire(a,cv,g,ov,orig,bar,bar2,stage,box,foot,wrap,ring,opts){
         undo.length=0; redo.length=0;
         had.undo.forEach(st=>undo.push(st));
         (had.redo||[]).forEach(st=>redo.push(st));
-        syncHist();
+        syncHist(); markOpen();
         if(undo.length)setStatus("Picture opened with "+undo.length+" step"+
           (undo.length===1?"":"s")+" of its history \u2014 Undo goes back through them.");
       }

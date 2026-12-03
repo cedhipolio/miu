@@ -159,6 +159,26 @@
       done(l){ set(1,"✓ "+(l||"Done")); ov.classList.add("cop-progdone");
         return new Promise(r=>setTimeout(()=>{ ov.classList.add("cop-progout"); setTimeout(()=>{ ov.remove(); btn.classList.remove("cop-busy"); r(); },reduce?0:200); },reduce?200:550)); }};
   }
+  /* v1.110 — Update puts each stamp back where the placer would put it now (Mark It Up's copRealign):
+     more than a point and a half away, or any part of it off the page, and it moves there. */
+  async function realign(list,type){
+    let n=0;
+    for(const a of list){
+      const P=S.pages[a.page]; if(!P)continue;
+      const W=P.w1||612, H=P.h1||792;
+      try{ if(typeof stampFit==="function")stampFit(a); }catch(e){}
+      const sw=(a.nw||0)*W, sh=(a.nh||0)*H; if(!(sw>1&&sh>1))continue;
+      let spot=null; try{ spot=await stampSpotFor(a.page,sw,sh,a.stPlace||plSel.value||"auto",type); }catch(e){ spot=null; }
+      if(!spot){ try{ spot=stampCorner("tr",sw,sh,W,H); }catch(e){ spot=null; } }
+      if(!spot)continue;
+      const tx=Math.max(0,Math.min(1-a.nw,spot.dxl/W)), ty=Math.max(0,Math.min(1-a.nh,spot.dyt/H));
+      const out=a.nx<-1e-4||a.ny<-1e-4||a.nx+a.nw>1+1e-4||a.ny+a.nh>1+1e-4;
+      const off=Math.abs(tx-a.nx)*W>1.5||Math.abs(ty-a.ny)*H>1.5;
+      if(!out&&!off)continue;
+      a.nx=tx; a.ny=ty; n++;
+    }
+    return n;
+  }
   go.onclick=async()=>{
     const f=fields();
     if(!f.gc||!f.poc){ setStatus("Pick a general contractor and a point of contact first.",true); return; }
@@ -168,12 +188,13 @@
     go.disabled=true; const prog=progress(go);
     const nAll=p.place.length+(p.update.length?1:0);
     const beat=()=>new Promise(r=>{ let d=false; const g=()=>{ if(!d){ d=true; r(); } }; try{ requestAnimationFrame(g); }catch(e){} setTimeout(g,30); });
-    let placed=0;
+    let placed=0, realigned=0;
     pushHistory();                                   /* the whole run is one undo, as in Mark It Up */
     try{
-      if(p.update.length){ prog.step(0,nAll,"stamps"); stampApplyFields(f,p.update); await beat(); }
-      let k=p.update.length?1:0;
       const type=(typeof stampDetectType==="function")?stampDetectType(S.name||""):undefined;
+      if(p.update.length){ prog.step(0,nAll,"stamps"); stampApplyFields(f,p.update);
+        realigned=await realign(p.update,type); await beat(); }
+      let k=p.update.length?1:0;
       for(const pi of p.place){
         prog.step(k++,nAll,pi+1);
         const a=await addStamp(pi,f,plSel.value,type,null);
@@ -185,6 +206,7 @@
     layoutAnnos(); updateRail(); updateCount(); try{ autosave(); }catch(e){}
     const parts=[]; if(placed)parts.push(placed===1?"stamped page "+(p.place[0]+1):"stamped "+placed+" pages");
     if(p.update.length)parts.push("updated "+p.update.length+" stamp"+(p.update.length===1?"":"s"));
+    if(realigned)parts.push("realigned "+realigned);
     const msg=parts.length?parts.join(" and ").replace(/^./,c=>c.toUpperCase())+".":"Nothing to do.";
     setStatus(msg); try{ await prog.done(parts.join(" · ").replace(/^./,c=>c.toUpperCase())||"Nothing to do"); }catch(e){}
     relabel();
