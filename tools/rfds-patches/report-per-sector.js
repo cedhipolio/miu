@@ -66,3 +66,28 @@
       return (pl.length?_rlJoin(pl)+" ":"")+pair; });
   };
 })();
+
+/* v1.106 — Ced: "make the rfds report concise when talking similar values in as builts per sector". A
+   correction made to a field AND to its as-built twin with the same values in the same places came out as
+   two lines saying the same thing — "Actual rad center in Beta (288' instead of 283')" and "Actual rad
+   center (as-built) in Beta (288' instead of 283')". The pair is now one line: "Actual rad center (design
+   and as-built) in Beta (288' instead of 283')". Lines that differ in any place or value stay apart. */
+;(function(){
+  const b0=buildRedlineReport;
+  buildRedlineReport=function(){
+    const L=b0.apply(this,arguments); if(!Array.isArray(L))return L;
+    const out=L.slice();
+    const names=Object.keys(RL_ANT_FIELD).filter(k=>!/AsBuilt$/.test(k)).map(k=>RL_ANT_FIELD[k]);
+    names.forEach(n=>{
+      const ab=n+" (as-built)";
+      for(let i=0;i<out.length;i++){
+        const a=out[i]; if(typeof a!=="string"||a.indexOf("Actual "+n+" ")!==0||a.indexOf("Actual "+ab)===0)continue;
+        const rest=a.slice(("Actual "+n).length);
+        const j=out.findIndex((x,k)=>k!==i&&x==="Actual "+ab+rest);
+        if(j<0)continue;
+        out[i]="Actual "+n+" (design and as-built)"+rest; out.splice(j,1); if(j<i)i--;
+      }
+    });
+    return out;
+  };
+})();

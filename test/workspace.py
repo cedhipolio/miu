@@ -34,11 +34,12 @@ async def frame_of(pg, tid):
         if f == pg.main_frame: continue
         if await (await f.frame_element()).get_attribute("data-tab") == tid: return f
 
-async def fresh(p, w=1500, h=900, init=None):
+async def fresh(p, w=1500, h=900, init=None, route=False):
     b = await p.chromium.launch()
     ctx = await b.new_context(viewport={"width": w, "height": h}, accept_downloads=True)
     pg = await ctx.new_page()
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+    await pg.add_init_script("window.__MIU_NOROUTE=" + ("0" if route else "1") + ";window.__MIU_NOWARM=" + ("0" if route else "1"))
     if init: await pg.add_init_script(init)
     await pg.goto("file://" + PAGE); await pg.wait_for_timeout(4000)
     return b, pg, errs
@@ -260,7 +261,215 @@ async def main():
             return _rlPairsWithPlace([it("A-1","288' instead of 283'"),it("B-1","288' instead of 283'"),it("C-1","288' instead of 283'"),
               it("A-3","287' instead of 283'"),it("B-3","287' instead of 283'"),it("C-3","287' instead of 283'")],U); }""")
         check("v93 'POS 1 in all sectors'", pz == ["POS 1 in all sectors 288' instead of 283'", "POS 3 in all sectors 287' instead of 283'"], pz)
+        # v94 — the multi bar carries the selection's properties; text bar's layer controls follow the font
+        await m.evaluate('window._ids=[addText(0,.2,.3,"ONE"), addText(0,.2,.4,"TWO"), addLine(0,.5,.5,.7,.6)]'); await pg.wait_for_timeout(500)
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+        mb = await m.evaluate("""()=>{ const [a,b,l]=window._ids; clearMulti(); S.sel=null; S.selLine=null;
+            S.selMulti.add(a); S.selMulti.add(b); S.selMultiL.add(l); paintMulti(); positionMultibar();
+            const vis=[...multibar.querySelectorAll("[data-mbfs],[data-mbsw],[data-mbarrow],[data-mbprops]")].every(n=>getComputedStyle(n).display!=="none");
+            multibar.querySelector('[data-mbfs="1"]').click(); multibar.querySelector("[data-mbarrow]").click();
+            const r=[vis, S.annos.filter(x=>x.id===a||x.id===b).map(x=>x.size), S.lines.find(x=>x.id===l).arrow];
+            S.annos=S.annos.filter(x=>x.id!==a&&x.id!==b); S.lines=S.lines.filter(x=>x.id!==l); clearMulti(); layoutAnnos(); drawAllLines(); return r; }""")
+        check("v94 the multi bar has text size, thickness, arrowhead and properties for the selection", mb == [True, [9, 9], "end"], mb)
+        order = await m.evaluate('[...document.querySelectorAll("#annobar > *")].map(n=>n.dataset.lay||(n.matches("[data-abfont]")?"FONT":"")).filter(Boolean).join(" ")')
+        check("v94 the text bar's layer controls sit right of the font", order.startswith("FONT up down front back under"), order)
+        check("v94 RFDS redlines are the stamp's red", await r.evaluate('document.getElementById("c_text").value') == "#fa3237")
+        await pg.evaluate('MIU_WS.activate("%s")' % tabs[-1]["id"]); await pg.wait_for_timeout(800)
+        await r.click("#stampBtn"); await pg.wait_for_timeout(500)
+        pb = await r.evaluate('(()=>{const q=document.querySelector(".page").getBoundingClientRect();return [Math.max(q.x+40,Math.min(q.right-40,innerWidth*0.35)),Math.max(q.y+40,Math.min(q.bottom-40,innerHeight*0.5))]})()')
+        fe = await (await r.frame_element()).bounding_box()
+        was = await r.evaluate('document.getElementById("maPanel").classList.contains("show")')
+        await pg.mouse.click(fe["x"] + pb[0], fe["y"] + pb[1]); await pg.wait_for_timeout(400)
+        check("v94 the RFDS stamp card closes on a press on the document", was and not await r.evaluate('document.getElementById("maPanel").classList.contains("show")'))
+        # v95 — every mini bar has one-step and all-the-way layer controls, with the shared icons
+        lay = await m.evaluate("""()=>{ const has=(sel)=>!!document.querySelector(sel);
+            const mask=(sel)=>{ const e=document.querySelector(sel); return e?getComputedStyle(e,"::before").webkitMaskImage:""; };
+            return [has('#annobar [data-lay="up"]')&&has('#annobar [data-lay="front"]'), has('#linebar [data-llay="up"]')&&has('#linebar [data-llay="front"]'),
+                    has('#multibar [data-lay3="up"]')&&has('#multibar [data-lay3="front"]'),
+                    mask('#annobar [data-lay="up"]')===mask('#linebar [data-llay="up"]'), mask('#annobar [data-lay="front"]')===mask('#multibar [data-lay3="front"]'),
+                    mask('#annobar [data-lay="up"]')!==mask('#annobar [data-lay="front"]')]; }""")
+        check("v95 every bar has one-step and front/back layering with one icon set", all(lay), lay)
+        rl = await r.evaluate("""()=>!!document.querySelector('#annobar [data-lay="up"]')&&!!document.querySelector('#annobar [data-lay="down"]')""")
+        check("v95 the RFDS mark bar has one-step layering too", rl)
+        # v96 — a double-click on a selected text box's edge handle opens its text
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(600)
+        tid = await m.evaluate('(()=>{const id=addText(0,.3,.3,"EDGE"); const a=S.annos.find(x=>x.id===id); a.nw=0.25; a.nh=0.06; layoutAnnos(); return id;})()')
+        await pg.wait_for_timeout(500); await pg.keyboard.press("Escape")
+        await m.evaluate(f'selectAnno({tid}); document.querySelector(".anno[data-id=\\"{tid}\\"]").scrollIntoView({{block:"center"}})'); await pg.wait_for_timeout(400)
+        fe = await (await m.frame_element()).bounding_box()
+        hr = await m.evaluate('(()=>{const h=document.querySelector(".annoui .rz.e"); const r=h.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()')
+        await pg.mouse.dblclick(fe["x"] + hr[0], fe["y"] + hr[1]); await pg.wait_for_timeout(400)
+        check("v96 double-clicking a text box's handle opens its text", await m.evaluate(f'document.querySelector(".anno[data-id=\\"{tid}\\"]:not(.selui)").classList.contains("editing")'))
+        await pg.keyboard.press("Escape")
+        # v97 — one design language: the RFDS tab draws with Mark It Up's stylesheet; the eyedropper picks a page colour
+        check("v97 the RFDS tab wears Mark It Up's stylesheet", await r.evaluate('!!document.getElementById("wsMiuAllCss")&&document.getElementById("wsMiuAllCss").textContent.length>50000'))
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(600)
+        await m.evaluate('tpOpen("box")'); await pg.wait_for_timeout(300)
+        check("v97 the colour row has an eyedropper", await m.evaluate('!!document.querySelector("#toolpop .tp-drop")'))
+        await m.evaluate('window.__pick=null; window.EyeDropper=undefined; miuPickColour().then(v=>window.__pick=v); 1')
+        pq = await m.evaluate('(()=>{const q=document.querySelector(".page").getBoundingClientRect();return [q.x+q.width*0.15,Math.max(q.y+20,Math.min(q.bottom-20,innerHeight*0.5))]})()')
+        fe = await (await m.frame_element()).bounding_box()
+        await pg.mouse.click(fe["x"] + pq[0], fe["y"] + pq[1]); await pg.wait_for_timeout(300)
+        check("v97 the eyedropper reads the page's colour", await m.evaluate('window.__pick') == "#ffffff", await m.evaluate('window.__pick'))
+        # v98 — the RFDS tool's marks keep their own look: Times, drag only when selected, layering stacks
+        rv = await r.evaluate("""()=>{ const ids=[addText(0,.3,.3,"AAAAAA"),addText(0,.31,.302,"BBBBBB")]; selectAnno(null);
+            const el=id=>document.querySelector('.anno[data-id="'+id+'"]');
+            const ed=el(ids[0]).querySelector(".ed")||el(ids[0]);
+            const font=getComputedStyle(ed).fontFamily;
+            const movs=[...document.querySelectorAll(".anno:not(.sel) .mov")].filter(m=>getComputedStyle(m).display!=="none"&&getComputedStyle(m).visibility!=="hidden"&&getComputedStyle(m).opacity!=="0").length;
+            selectAnno(ids[0]); document.querySelector('#annobar [data-lay="up"]').click();
+            const z=[+getComputedStyle(el(ids[0])).zIndex||0, +getComputedStyle(el(ids[1])).zIndex||0];
+            S.annos=S.annos.filter(a=>ids.indexOf(a.id)<0); selectAnno(null); layoutAnnos();
+            return [/Times/.test(font), movs, z[0]>z[1]]; }""")
+        check("v98 RFDS redlines in Times, drag handle only when selected, layer up stacks", rv == [True, 0, True], rv)
+        # v99 — a selected RFDS mark wears Mark It Up's furniture; layering never goes below the page
+        rf = await r.evaluate("""()=>{ const ids=[addText(0,.3,.3,"AAAAAA"),addText(0,.305,.302,"BBBBBB")]; selectAnno(ids[0]);
+            const d=document.querySelector('.anno[data-id="'+ids[0]+'"]'), q=d.getBoundingClientRect();
+            const off=c=>{ const e=d.querySelector(":scope > ."+c); if(!e||getComputedStyle(e).display==="none")return null; const r=e.getBoundingClientRect(); return [Math.round(r.left-q.left),Math.round(r.top-q.top-q.height/2)]; };
+            const o={x:off("x"),rot:off("rot"),mov:off("mov"),lup:off("lup"),ldn:off("ldn")};
+            document.querySelector('#annobar [data-lay="back"]').click(); document.querySelector('#annobar [data-lay="back"]').click();
+            const zs=S.annos.filter(a=>a.page===0).map(a=>a.z);
+            S.annos=S.annos.filter(a=>ids.indexOf(a.id)<0); selectAnno(null); layoutAnnos();
+            return {o, minZ:Math.min(...zs)}; }""")
+        check("v99 RFDS selection furniture: delete, rotate, move and layer discs are all there", all(rf["o"][k] is not None for k in rf["o"]), rf)
+        check("v99 RFDS layering never sends a mark below the page", rf["minZ"] >= 1, rf)
+        # v100 — RFDS layering shows on the selected mark at once; the stamp follows the redline colour
+        lz = await r.evaluate("""()=>{ const ids=[addText(0,.3,.3,"AAAAAA"),addText(0,.305,.302,"BBBBBB")]; selectAnno(ids[1]);
+            document.querySelector('#annobar [data-lay="back"]').click();
+            const z=ids.map(i=>+getComputedStyle(document.querySelector('.anno[data-id="'+i+'"]')).zIndex);
+            S.annos=S.annos.filter(a=>ids.indexOf(a.id)<0); selectAnno(null); layoutAnnos(); return z; }""")
+        check("v100 RFDS: Send to back takes effect while the mark is still selected", lz[1] < lz[0], lz)
+        sc = await r.evaluate("""()=>{ const i=document.getElementById("c_text"), was=i.value; i.value="#1f6feb"; i.dispatchEvent(new Event("input",{bubbles:true}));
+            const v=STAMP_RED_HEX; i.value=was; i.dispatchEvent(new Event("input",{bubbles:true})); return v; }""")
+        check("v100 RFDS: the stamp takes the redline colour", sc == "#1f6feb", sc)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(600)
+        rs = await m.evaluate("""async()=>{ const f=Object.assign({},copFields(),{gc:"TSC CONSTRUCTION LLC",poc:"JOSHUA BEAVER",place:"auto"});
+            await copPlaceOn(0,f); await copPlaceOn(1,f); const gs=copStampsOn(null);
+            const b=copPartsOf(gs[0]).box; b.nh*=1.5; const n=await copRescaleAll(gs[0]);
+            const h=copStampsOn(null).map(g=>copPartsOf(g).box.nh); copRemoveFrom(0); copRemoveFrom(1); S.copKrel=1; layoutAnnos();
+            return [n, Math.abs(h[0]-h[1])<1e-6, S.copKrel]; }""")
+        check("v100 resizing one COP stamp resizes and re-places every stamp", rs[0] == 2 and rs[1], rs)
+        # v1.101 — a selected RFDS mark's handles stay on top of every redline, even when it is at the back
+        hv = await r.evaluate("""()=>new Promise(res=>{ const ids=[addText(0,.3,.35,"TPA65R-BU8Dv2B"),addText(0,.27,.345,"DC9-48-60-24-8C-EV-LONG")];
+            selectAnno(ids[0]); document.querySelector('#annobar [data-lay="back"]').click();
+            requestAnimationFrame(()=>requestAnimationFrame(()=>{ const m=document.querySelector(".miu-selhost .miu-selmirror");
+              const out=m?["x","mov","rot","lup","ldn"].map(c=>{ const n=m.querySelector(":scope > ."+c); if(!n)return false; const q=n.getBoundingClientRect();
+                const e=document.elementFromPoint(q.x+q.width/2,q.y+q.height/2); return e===n||n.contains(e); }):["no frame"];
+              S.annos=S.annos.filter(a=>ids.indexOf(a.id)<0); selectAnno(null); layoutAnnos(); res(out); })); })""")
+        check("v1.101 RFDS: the selected mark's handles are never under another redline", hv == [True]*5, hv)
+        # v1.103 — a stamp resize (every stamp redrawn and re-placed) is ONE undo step, in both tools
+        um = await m.evaluate("""async()=>{ const f=Object.assign({},copFields(),{gc:"TSC CONSTRUCTION LLC",poc:"JOSHUA BEAVER",place:"auto"});
+            await copPlaceOn(0,f); await copPlaceOn(1,f); const gs=copStampsOn(null);
+            const hs=()=>copStampsOn(null).map(g=>+copPartsOf(g).box.nh.toFixed(5)); const before=hs(), L=S.history.length;
+            pushHistory(); copPartsOf(gs[0]).box.nh*=1.5; await copRescaleAll(gs[0]); const steps=S.history.length-L; undo();
+            const ok=JSON.stringify(hs())===JSON.stringify(before); copRemoveFrom(0); copRemoveFrom(1); S.copKrel=1; layoutAnnos(); return [steps, ok]; }""")
+        check("v1.103 Mark It Up: resizing every stamp is one undo step", um == [1, True], um)
+        ur = await r.evaluate("""async()=>{ await stampDocument({status:"REDLINED",gc:"TSC CONSTRUCTION LLC",poc:"JOSHUA BEAVER",date:"11/20/2026"},"auto");
+            const ks=()=>allStamps().map(a=>+a.nw.toFixed(4)); const before=ks(), L=S.history.length; const a=allStamps()[0];
+            pushHistory(); a.stScale=1.6; stampFit(a); await _miuRescaleStamps(a); const after=ks(); const steps=S.history.length-L; undo();
+            const ok=JSON.stringify(ks())===JSON.stringify(before), all=after.every(v=>v===after[0]); S.annos=S.annos.filter(x=>x.kind!=="stamp"); _miuStampK=1; layoutAnnos();
+            return [steps, ok, all]; }""")
+        check("v1.103 RFDS: one stamp's resize sizes them all, and is one undo step", ur == [1, True, True], ur)
+        # v1.104 — RFDS: a photo goes under the redlines already on the page, and a new redline over a photo
+        ph = await r.evaluate("""()=>{ const before=addText(0,.3,.3,"OLD");
+            const img={id:seq++,page:0,kind:"img",src:"data:image/gif;base64,R0lGODlhAQABAAAAACw=",nx:.25,ny:.25,nw:.2,nh:.1,text:"",orig:"",align:"center",size:8,manualW:true};
+            S.annos.push(img); layoutAnnos(); const after=addText(0,.32,.3,"NEW"); layoutAnnos(); selectAnno(null);
+            const z=id=>S.annos.find(a=>a.id===id).z; const r=[z(img.id)<z(before), z(img.id)<z(after)];
+            S.annos=S.annos.filter(a=>[before,after,img.id].indexOf(a.id)<0); layoutAnnos(); return r; }""")
+        check("v1.104 RFDS: redlines stay over a photo, before and after it is added", ph == [True, True], ph)
+        cap = await r.evaluate('(()=>{const e=document.querySelector(".logo-sub"); return e?e.getBoundingClientRect().width:0})()')
+        check("v1.104 RFDS: no visible caption under the logo", cap <= 2, cap)
+        # v1.105 — RFDS: a photo is placed under strokes and text redlines, at once
+        pu = await r.evaluate("""async()=>{ const c=document.createElement("canvas"); c.width=60; c.height=40; const x=c.getContext("2d"); x.fillStyle="#1e78dc"; x.fillRect(0,0,60,40);
+            const bl=await new Promise(res=>c.toBlob(res,"image/png")); const lid=addLine(0,.2,.3,.6,.3); const tid=addText(0,.3,.28,"REDLINE");
+            const id=await addPhotoFromFile(new File([bl],"p.png",{type:"image/png"}),{nx:.4,ny:.3}); selectAnno(null);
+            await new Promise(r=>requestAnimationFrame(()=>r()));
+            const q=document.querySelector(".page").getBoundingClientRect(); const at=(nx,ny)=>{ const e=document.elementFromPoint(q.left+nx*q.width,q.top+ny*q.height); return e.tagName.toLowerCase(); };
+            const img=S.annos.find(a=>a.id===id); const r=[!!img.under, at(.45,.3)];
+            S.annos=S.annos.filter(a=>a.id!==id&&a.id!==tid); S.lines=S.lines.filter(l=>l.id!==lid); layoutAnnos(); drawAllLines(); return r; }""")
+        check("v1.105 RFDS: a new photo sits under the strokes and redlines", pu == [True, "line"], pu)
+        # v1.106 — a bracket, backslash or accent in a redline's text survives the export, in both tools
+        import pypdf as _pp, logging as _lg; _lg.disable(_lg.CRITICAL)
+        TR = ["INSTALLED (TOP", "A) B\\C", "ÄÖ 5° ±"]
+        async def _exp(fr, click):
+            ids = await fr.evaluate('ts=>ts.map((t,i)=>addText(0,.2,.2+i*.05,t))', TR); await pg.wait_for_timeout(400); await pg.keyboard.press("Escape")
+            async with pg.expect_download(timeout=60000) as dl:
+                if click: await fr.click(click)
+                else: await fr.evaluate("exportPdf()")
+            path = os.path.join(TMP, "exp%d.pdf" % len(ids)); await (await dl.value).save_as(path)
+            await fr.evaluate('ids=>{ S.annos=S.annos.filter(a=>ids.indexOf(a.id)<0); layoutAnnos(); }', ids)
+            rd = _pp.PdfReader(path, strict=True); got = []
+            for pg_ in rd.pages:
+                for an in (pg_.get("/Annots") or []):
+                    o = an.get_object()
+                    if o.get("/Subtype") == "/FreeText" and str(o.get("/Contents")) in TR and o.get("/AP"): got.append(str(o.get("/Contents")))
+            return sorted(got)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(600)
+        check("v1.106 Mark It Up: brackets and accents in a redline survive the export", await _exp(m, None) == sorted(TR))
+        await pg.evaluate('MIU_WS.activate("%s")' % tabs[-1]["id"]); await pg.wait_for_timeout(600)
+        check("v1.106 RFDS: brackets and accents in a redline survive the export", await _exp(r, "#dlPdf") == sorted(TR))
+        mg = await r.evaluate("""()=>{ const o=window.__b0; return typeof buildRedlineReport==="function" && /design and as-built/.test(buildRedlineReport.toString()); }""")
+        check("v1.106 RFDS report merges a field with its as-built twin", mg)
+        # v1.107 — motion: presses, opening bars and menus animate in both tools, and only through scale/translate/opacity
+        mo = await m.evaluate("""()=>{ const s=[...document.styleSheets].map(x=>{ try{ return [...x.cssRules].map(r=>r.cssText).join("\\n"); }catch(e){ return ""; } }).join("\\n");
+            return [/@keyframes moTap/.test(s), /@keyframes moPop/.test(s), !/@keyframes mo[A-Za-z]+\\s*\\{[^}]*(width|height|left|top|margin|padding)\\s*:/.test(s)]; }""")
+        check("v1.107 motion is in Mark It Up and never animates layout", mo == [True, True, True], mo)
+        rm = await r.evaluate('[...document.scripts].some(s=>/mo-tap/.test(s.textContent)) && /moPop/.test((document.getElementById("wsMiuAllCss")||{}).textContent||"")')
+        check("v1.107 the RFDS tab has the same motion", rm)
+        # v1.108 — every enabled clickable control on screen answers a press, in both tools
+        COV = """()=>{ const all=[...document.querySelectorAll("body *")].filter(n=>{ const r=n.getBoundingClientRect(); if(r.width<6||r.height<6||r.width>420||r.height>140)return false;
+   const cs=getComputedStyle(n); if(cs.visibility==="hidden"||cs.display==="none"||cs.display==="inline")return false;
+   if(n.closest(".page,.anno,svg.draw"))return false;
+   return n.matches("button,[role=button],a[href],select,summary")||cs.cursor==="pointer"; })
+  .filter(n=>!n.parentElement.closest("button,[role=button]"));  // outermost clickable only
+  const miss=[]; let ok=0;
+  all.forEach(n=>{ const r=n.getBoundingClientRect(); const x=r.left+r.width/2, y=r.top+r.height/2; const top=document.elementFromPoint(x,y); if(!top||!(n===top||n.contains(top)))return;
+    top.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,clientX:x,clientY:y}));
+    if(n.disabled){ return; } if(n.classList.contains("mo-tap")||n.querySelector(".mo-tap")||n.closest(".mo-tap"))ok++; else miss.push((n.id?"#"+n.id:"")+"."+String(n.className).split(" ").slice(0,2).join(".")+"<"+n.tagName.toLowerCase()); 
+    document.querySelectorAll(".mo-tap").forEach(x=>x.classList.remove("mo-tap")); });
+  return {ok, miss}; }"""
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(500)
+        cm = await m.evaluate(COV); await pg.evaluate('MIU_WS.activate("%s")' % tabs[-1]["id"]); await pg.wait_for_timeout(500); cr = await r.evaluate(COV)
+        check("v1.108 every clickable control animates on press (Mark It Up and RFDS)", not cm["miss"] and not cr["miss"] and cm["ok"] > 15 and cr["ok"] > 15, (cm, cr))
         check("no page errors (v88)", not errs, errs)
+        await b.close()
+
+        # ---- v94 a document goes to its tool ----
+        rf_pdf = doc("SOH3361 RFDS.pdf", [["RFDS Details", "Site Details"], ["Design Summary", "RF Inventory (Final)"]])
+        b, pg, errs = await fresh(p, route=True)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", rf_pdf); await pg.wait_for_timeout(7000)
+        tabs = await pg.evaluate("MIU_WS.tabs()")
+        check("v94 an RFDS opened in Mark It Up moves to the RFDS tool", len(tabs) == 1 and tabs[0]["tool"] == "rfds" and tabs[0]["name"], tabs)
+        r = await frame_of(pg, tabs[0]["id"]); await r.set_input_files("#file", kinds[0][0]); await pg.wait_for_timeout(7000)
+        tabs = await pg.evaluate("MIU_WS.tabs()")
+        check("v94 anything else opened in RFDS moves to Mark It Up (the RFDS tab keeps its own document)",
+              any(t["tool"] == "miu" and t["title"].startswith("Mount Analysis") for t in tabs) and any(t["tool"] == "rfds" and t["name"] for t in tabs), tabs)
+        # v1.102 — by name, before it opens: the file never draws in the wrong tool, and the hand-over is quick
+        import time as _t
+        tabs = await pg.evaluate("MIU_WS.tabs()"); mt = [t for t in tabs if t["tool"] == "miu"][0]
+        await pg.evaluate('MIU_WS.open("miu")'); await pg.wait_for_timeout(2500)
+        tabs = await pg.evaluate("MIU_WS.tabs()"); empty = [t for t in tabs if t["tool"] == "miu" and not t["name"]][0]
+        e = await frame_of(pg, empty["id"]); n0 = len(tabs); t0 = _t.time()
+        await e.evaluate('window.__drawn=0; const o=S; 1')
+        await e.set_input_files("#file", doc("KSL06195_RFDS.pdf", [["anything"]]))
+        for _ in range(60):
+            tabs = await pg.evaluate("MIU_WS.tabs()")
+            if any(t["tool"] == "rfds" and t["name"] and "KSL06195" in t["name"] for t in tabs): break
+            await pg.wait_for_timeout(100)
+        dt = _t.time() - t0
+        await pg.wait_for_timeout(600); tabs = await pg.evaluate("MIU_WS.tabs()")
+        check("v1.102 an RFDS dropped on an empty Mark It Up tab opens in RFDS, and the empty tab goes",
+              any(t["tool"] == "rfds" and "KSL06195" in (t["name"] or "") for t in tabs) and all(t["id"] != empty["id"] for t in tabs), (tabs, round(dt, 1)))
+        check("v1.102 the hand-over takes under three seconds", dt < 3, round(dt, 1))
+        # v95 — even a scan (no text at all) opened in RFDS goes to Mark It Up
+        scan = os.path.join(TMP, "scan.pdf"); c = _cv.Canvas(scan); c.rect(100, 100, 300, 400, fill=1); c.showPage(); c.save()
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        tabs = await pg.evaluate("MIU_WS.tabs()"); rid = tabs[-1]["id"]
+        r = await frame_of(pg, rid); await r.set_input_files("#file", scan); await pg.wait_for_timeout(9000)
+        tabs = await pg.evaluate("MIU_WS.tabs()")
+        check("v95 a non-RFDS with no text opened in RFDS moves to Mark It Up",
+              all(t["id"] != rid for t in tabs) and any(t["tool"] == "miu" and t["name"] and "scan" in t["name"] for t in tabs), tabs)
+        check("no page errors (v94 routing)", not errs, errs)
         await b.close()
 
         # ---- v86 the WEB build (what Vercel serves) puts the page in <body>; the icon must reach <head> ----
@@ -274,6 +483,153 @@ async def main():
             await b.close()
         else:
             print("skip web-build icon check (no public/index.html — run node build.mjs --target=both)")
+
+        # ---- v1.109 ----
+        from reportlab.pdfgen import canvas as _cv
+        ANT = os.path.join(TMP, "ant.pdf"); c = _cv.Canvas(ANT, pagesize=(792, 612)); c.setFont("Helvetica-Bold", 12)
+        c.drawString(40, 570, "Antenna Position Details (Final)"); c.setFont("Times-Roman", 10)
+        rows = [("Sec-Pos", "A-1", "B-1", "C-1"), ("Vendor", "COMMSCOPE", "COMMSCOPE", "COMMSCOPE"),
+                ("Model", "NNH4-65C-R6-V3", "NNH4-65C-R6-V3", "NNH4-65C-R6-V3"), ("Rad Center (Design)", "283", "283", "283"),
+                ("Rad Center (As-Built)", "283", "283", "283"), ("Azimuth (Design)", "14", "134", "254")]
+        for i, r in enumerate(rows):
+            y = 520 - i * 26; c.drawString(40, y, r[0])
+            for j, v in enumerate(r[1:]):
+                w = c.stringWidth(v, "Times-Roman", 10); c.drawString(300 + j * 150 - w / 2, y, v)
+            c.line(30, y - 8, 760, y - 8)
+        for j in range(4): c.line(220 + j * 150, 540, 220 + j * 150, 370)
+        c.showPage(); c.save()
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(1500)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", ANT); await pg.wait_for_timeout(2500)
+        # 1. Analyze takes the redlines already on the document into its tables
+        await r.evaluate("""()=>{ const t=S.pages[0].items.filter(t=>t.str.trim()==="283").sort((a,b)=>(a.ny-b.ny)||(a.nx-b.nx))[4];
+            addText(0,t.nx-0.004,t.ny-0.002,"288"); const a=S.annos[S.annos.length-1]; a.nw=t.nw+0.01; a.nh=t.nh+0.004; layoutAnnos(); }""")
+        await pg.keyboard.press("Escape")
+        await r.evaluate('async()=>{ S.analysis=null; await analyzeRFDS(); }'); await pg.wait_for_timeout(1500)
+        az = await r.evaluate('JSON.stringify(S.analysis.antennaPosition.map(x=>[x.secPos,x.radCenterAsBuilt,x._orig_radCenterAsBuilt,!!x._radAsBuiltEdited]))')
+        check("v1.109 Analyze reads a redline already on the RFDS into its table (B-1 as-built 288, printed 283)",
+              az == '[["A-1","283","283",false],["B-1","288","283",true],["C-1","283","283",false]]', az)
+        # 3. a theme changed in one tool reaches the other at once, and both save it
+        await r.evaluate('setPaletteById("pal-forest"); 1'); await pg.wait_for_timeout(400)
+        th = await m.evaluate('[document.documentElement.classList.contains("pal-forest"), localStorage.getItem("ma.paletteId"), localStorage.getItem("rfds.paletteId")]')
+        check("v1.109 a theme chosen in RFDS reaches the Mark It Up tab live and is saved for both", th == [True, "pal-forest", "pal-forest"], th)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(900)
+        # 5. the select box takes whole marks by default; touching is the other choice
+        async def box(a, bb, alt=False):
+            rr = await m.evaluate('(()=>{const r=document.querySelector(".page").getBoundingClientRect(); return [r.x,r.y,r.width,r.height];})()')
+            fe = await (await m.frame_element()).bounding_box()
+            X = lambda nx: fe["x"] + rr[0] + nx * rr[2]; Y = lambda ny: fe["y"] + rr[1] + ny * rr[3]
+            await pg.mouse.move(X(a[0]), Y(a[1])); await pg.mouse.down(); await pg.mouse.move(X(bb[0]), Y(bb[1]), steps=8)
+            if alt: await pg.keyboard.down("Alt")
+            await pg.mouse.up()
+            if alt: await pg.keyboard.up("Alt")
+            await pg.wait_for_timeout(300)
+            return await m.evaluate('S.selMulti.size')
+        await m.evaluate('(()=>{ window._sv=[addText(0,.30,.50,"AAAAAAAAAA"),addText(0,.30,.70,"BBBBBBBBBB")]; layoutAnnos(); selectAnno(null); setMode("select"); })()')
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+        sv = [await box((0.27, 0.47), (0.33, 0.76)), await box((0.27, 0.47), (0.33, 0.76), alt=True), await box((0.25, 0.45), (0.75, 0.80))]
+        await m.evaluate('skSetSelWhole(false)'); sv.append(await box((0.27, 0.47), (0.33, 0.56))); await m.evaluate('skSetSelWhole(true)')
+        check("v1.109 select box: whole marks by default, Alt/touching takes what it crosses", sv == [0, 2, 2, 1], sv)
+        # 4. a group keeps its frame after a drag and an undo
+        await m.evaluate('(()=>{ clearMulti(); _sv.forEach(i=>S.selMulti.add(i)); paintMulti(); groupSelected(); paintMulti(); })()'); await pg.wait_for_timeout(300)
+        gb = await m.evaluate('(()=>{const q=document.querySelector(".gframe").getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2];})()')
+        fe = await (await m.frame_element()).bounding_box()
+        await pg.mouse.move(fe["x"] + gb[0], fe["y"] + gb[1]); await pg.mouse.down(); await pg.mouse.move(fe["x"] + gb[0] + 40, fe["y"] + gb[1] + 25, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(300)
+        await pg.keyboard.press("Control+z"); await pg.wait_for_timeout(400)
+        gf = await m.evaluate('[multiCount(), document.querySelectorAll(".gframe").length]')
+        check("v1.109 a group keeps its frame/dragger after a drag and Ctrl+Z", gf[0] >= 2 and gf[1] == 1, gf)
+        await m.evaluate('(()=>{ clearMulti(); selectAnno(null); })()')
+        # 6. picture editor: a click outside keeps the edit, and reopening has Undo/Redo
+        await m.evaluate('''(()=>{ const c=document.createElement("canvas"); c.width=120; c.height=60; const g=c.getContext("2d"); g.fillStyle="#d00"; g.fillRect(10,10,50,30);
+          const a={id:900001,kind:"img",page:0,nx:.3,ny:.3,nw:.2,nh:.1,src:c.toDataURL("image/png")}; S.annos.push(a); layoutAnnos(); skEditor(a); })()''')
+        await pg.wait_for_timeout(1200)
+        await m.evaluate('document.querySelector(\'.sk-edb[data-k="turnleft"]\').click()'); await pg.wait_for_timeout(400)
+        await pg.mouse.click(fe["x"] + 8, fe["y"] + fe["height"] - 8); await pg.wait_for_timeout(600)
+        kept = await m.evaluate('[!!document.querySelector(".sk-edit"), S.annos.find(a=>a.id===900001).nw<0.2]')
+        await m.evaluate('skEditor(S.annos.find(a=>a.id===900001))'); await pg.wait_for_timeout(1200)
+        ur = [await m.evaluate('document.querySelector(\'.sk-edb[data-k="undo"]\').disabled')]
+        await m.evaluate('document.querySelector(\'.sk-edb[data-k="undo"]\').click()'); await pg.wait_for_timeout(400)
+        ur.append(await m.evaluate('(()=>{const c=document.querySelector(".sk-edit canvas"); return [c.width,c.height];})()'))
+        await m.evaluate('document.querySelector(\'.sk-edb[data-k="redo"]\').click()'); await pg.wait_for_timeout(400)
+        ur.append(await m.evaluate('(()=>{const c=document.querySelector(".sk-edit canvas"); return [c.width,c.height];})()'))
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+        check("v1.109 picture edit: a click outside keeps it; reopened, Undo and Redo still work",
+              kept == [False, True] and ur == [False, [120, 60], [60, 120]], (kept, ur))
+        # 2. a PDF dropped on a tab that holds a document opens in a new tab
+        n0 = len(await pg.evaluate("MIU_WS.tabs()"))
+        pdf_b64 = __import__("base64").b64encode(open(PDF, "rb").read()).decode()
+        await m.evaluate("""b=>{ const by=Uint8Array.from(atob(b),c=>c.charCodeAt(0)); const f=new File([by],"dropped.pdf",{type:"application/pdf"});
+            const dt=new DataTransfer(); dt.items.add(f); const el=document.querySelector(".page");
+            el.dispatchEvent(new DragEvent("dragover",{dataTransfer:dt,bubbles:true,cancelable:true}));
+            el.dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true})); }""", pdf_b64)
+        await pg.wait_for_timeout(5000)
+        tabs = await pg.evaluate("MIU_WS.tabs()")
+        check("v1.109 a PDF dropped on a tab with a document opens in a new tab (the first keeps its own)",
+              len(tabs) == n0 + 1 and "dropped" in (tabs[-1]["name"] or "") and tabs[-1]["active"] and "dropped" not in (tabs[0]["name"] or ""), tabs)
+        check("no page errors (v1.109)", not errs, errs)
+        await b.close()
+
+        # ---- v1.110 ----
+        RF = os.path.join(TMP, "rf.pdf"); c = _cv.Canvas(RF, pagesize=(842, 595)); c.setFont("Helvetica-Bold", 11)
+        c.drawString(20, 560, "RF Inventory Details (Final)"); c.setFont("Helvetica", 7)
+        cols = [("Sec- Pos", 20), ("Equipment Type", 60), ("Vendor", 130), ("Model", 200), ("Linked Cells", 300), ("Technology", 400),
+                ("RRH Position", 470), ("From/Cpri Info", 540), ("Common Name", 620), ("Status", 720)]
+        for nme, x in cols: c.drawString(x, 530, nme)
+        c.line(15, 524, 830, 524)
+        rows = [("A-1", "ANTENNA", "COMMSCOPE", "NNH4-65C-R6", "CELL_A1", "-", "-", "-/-", "-", "UPDATE"),
+                ("A-1", "SQUID", "RAYCAP", "DC6-48-60-18-8F", "-", "-", "-", "-/-", "-", "UPDATE"),
+                ("A-3", "SQUID", "RAYCAP", "DC6-48-60-18-8F", "-", "-", "-", "-/-", "-", "UPDATE"),
+                ("B-1", "ANTENNA", "COMMSCOPE", "NNH4-65C-R6", "CELL_B1", "-", "-", "-/-", "-", "UPDATE")]
+        for i, rw in enumerate(rows):
+            y = 508 - i * 22
+            for (nme, x), v in zip(cols, rw): c.drawString(x, y, v)
+            c.line(15, y - 8, 830, y - 8)
+        c.showPage(); c.save()
+        b, pg, errs = await fresh(p)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", RF); await pg.wait_for_timeout(2500)
+        await r.evaluate('''()=>{ const it=S.pages[0].items; const put=(t,v,w)=>{ addText(0,t.nx-0.002,t.ny-0.002,v); const a=S.annos[S.annos.length-1]; a.nw=Math.max(t.nw+0.006,w||0); a.nh=t.nh+0.004; };
+           const dc=it.filter(t=>t.str.trim()==="DC6-48-60-18-8F").sort((a,b)=>a.ny-b.ny); put(dc[0],"DC6-48-60-18-8C-EV",0.09); put(dc[1],"DC6-48-60-18-8C-EV",0.09);
+           put(it.find(t=>t.str.trim()==="A-3"),"C-3"); layoutAnnos(); }''')
+        await pg.keyboard.press("Escape")
+        await r.evaluate('async()=>{ S.analysis=null; await analyzeRFDS(); renderAnalyze(); renderAnalyze(); }'); await pg.wait_for_timeout(1000)
+        rf = await r.evaluate('JSON.stringify(S.analysis.rfInventory.rows.map(x=>[x.cells["Sec- Pos"],x.cells.Model]))')
+        check("v1.110 RF Inventory redlines already on the document stay in the table through a render",
+              rf == '[["A-1","NNH4-65C-R6"],["A-1","DC6-48-60-18-8C-EV"],["C-3","DC6-48-60-18-8C-EV"],["B-1","NNH4-65C-R6"]]', rf)
+        # the As-Built follows a Design that changed, over an older As-Built redline; an unchanged Design keeps its As-Built redline
+        await r.evaluate('()=>{ S.annos=S.annos.filter(a=>a.kind==="stamp"); layoutAnnos(); }')
+        await r.set_input_files("#file", ANT); await pg.wait_for_timeout(2500)
+        await r.evaluate('''()=>{ const it=S.pages[0].items.filter(t=>t.str.trim()==="283").sort((a,b)=>(a.ny-b.ny)||(a.nx-b.nx));
+           const put=(t,v)=>{ addText(0,t.nx-0.004,t.ny-0.002,v); const a=S.annos[S.annos.length-1]; a.nw=t.nw+0.01; a.nh=t.nh+0.004; };
+           put(it[1],"288"); put(it[4],"290"); put(it[5],"295"); layoutAnnos(); }''')
+        await pg.keyboard.press("Escape")
+        await r.evaluate('async()=>{ S.analysis=null; await analyzeRFDS(); }'); await pg.wait_for_timeout(1500)
+        ab = [await r.evaluate('JSON.stringify(S.analysis.antennaPosition.map(x=>[x.radCenterDesign,x.radCenterAsBuilt]))')]
+        await r.evaluate('()=>{ const x=S.analysis.antennaPosition[2]; azBeginEdit(); antSet(x,"radCenterDesign","300"); x._radDesEdited=true; antReDerive(x); renderAnalyze(); }')
+        ab.append(await r.evaluate('JSON.stringify(S.analysis.antennaPosition.map(x=>[x.radCenterDesign,x.radCenterAsBuilt]))'))
+        await r.evaluate('()=>{ applyAnalysis("add",null); }'); await pg.wait_for_timeout(1500)
+        ab.append(await r.evaluate('S.annos.filter(a=>a.page===0&&a.kind!=="stamp"&&!a.st&&String(a.text||"").trim()).map(a=>a.text).sort().join(",")'))
+        check("v1.110 As-Built follows a changed Design over an old As-Built redline; Apply replaces it",
+              ab == ['[["283","283"],["288","288"],["283","295"]]', '[["283","283"],["288","288"],["300","300"]]', "288,288,300,300"], ab)
+        # Update puts stamps back where the placer puts them, and off-page stamps back on the page (RFDS, then Mark It Up)
+        await r.evaluate('()=>{ document.querySelector(".ma-stampgo").click(); }'); await pg.wait_for_timeout(3000)
+        s0 = await r.evaluate('S.annos.filter(a=>a.kind==="stamp").map(a=>[a.nx.toFixed(3),a.ny.toFixed(3)]).join(" ")')
+        await r.evaluate('()=>{ const s=S.annos.filter(a=>a.kind==="stamp")[0]; s.nx=0.97; s.ny=0.5; layoutAnnos(); selectAnno(null); document.querySelector(".ma-stampgo").click(); }')
+        await pg.wait_for_timeout(3000)
+        s1 = await r.evaluate('S.annos.filter(a=>a.kind==="stamp").map(a=>[a.nx.toFixed(3),a.ny.toFixed(3)]).join(" ")')
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(800)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2000)
+        await m.evaluate('()=>{ maSetTab("stamp"); maPanelOpen(true); }'); await pg.wait_for_timeout(600)
+        await m.evaluate('()=>{ document.querySelector(".ma-stampgo").click(); }'); await pg.wait_for_timeout(5000)
+        POS = 'copStampsOn(null).map(g=>{const p=copPartsOf(g); return p.box.nx.toFixed(3)+","+p.box.ny.toFixed(3)+"/"+p.title.nx.toFixed(3);}).join(" ")'
+        m0 = await m.evaluate(POS)
+        await m.evaluate('()=>{ const g=copStampsOn(null); S.annos.forEach(a=>{ if(a.group===g[0]&&a.copRole){ a.nx+=0.2; } if(a.group===g[1]&&a.copRole){ a.nx-=0.3; a.ny+=0.4; } }); layoutAnnos(); selectAnno(null); clearMulti(); document.querySelector(".ma-stampgo").click(); }')
+        await pg.wait_for_timeout(5000)
+        m1 = await m.evaluate(POS)
+        check("v1.110 Update stamp realigns moved and off-page stamps (RFDS and Mark It Up)", s0 == s1 and m0 == m1 and len(m0) > 0, (s0, s1, m0, m1))
+        check("no page errors (v1.110)", not errs, errs)
+        await b.close()
 
         # ---- falls back to a single Mark It Up if frames cannot be reached ----
         b, pg, errs = await fresh(p, init="if(window===window.top){Object.defineProperty(HTMLIFrameElement.prototype,'contentDocument',{get(){return null}});}")

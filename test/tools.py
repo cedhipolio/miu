@@ -1195,14 +1195,16 @@ async def main():
         await page.wait_for_timeout(250)
         menu = await page.evaluate(
             """()=>{const m=document.querySelector('.sk-menu');
-                    return m?[...m.querySelectorAll('.sk-l')].map(e=>e.textContent):null;}""")
+                    return m?[...m.querySelectorAll('.sk-mi:not(.sk-selmode) .sk-l')].map(e=>e.textContent):null;}""")
+        # v1.109 — and the two box/lasso choices under the kit, the whole-items one on by default
+        selmode = await page.evaluate("()=>[...document.querySelectorAll('.sk-menu .sk-selmode')].map(b=>b.dataset.whole+(b.classList.contains('on')?'*':''))")
         picked = None
         if menu:
             await page.click(".sk-menu .sk-mi:nth-child(2)")      # Lasso Select
             await page.wait_for_timeout(200)
             picked = await page.evaluate("()=>S.mode")
-        ok = bool(menu) and len(menu) == 7 and "Format Painter" in menu and picked == "lasso"
-        results.append({"tool": "Select · the kit menu", "ok": ok, "why": f"{menu} · picked {picked}"})
+        ok = bool(menu) and len(menu) == 7 and "Format Painter" in menu and picked == "lasso" and selmode == ["1*", "0"]
+        results.append({"tool": "Select · the kit menu", "ok": ok, "why": f"{menu} · picked {picked} · {selmode}"})
 
         # ---------- lasso, eraser and format painter with a real mouse ----------
         await clear()
@@ -6781,9 +6783,9 @@ async def main():
                        ink:fam('.anno[data-id="'+id+'"] .ed') }); })""")
         lead = lambda v: (v or "").split(",")[0].replace('"', "").strip().lower()
         ok = (all(lead(face[k]) == "helvetica neue" for k in ("body", "btn", "tool", "bar", "input"))
-              # the marks keep Arial: the export writes Helvetica and the parity suites are
-              # measured against that pairing, so restyling them here would move the ink
-              and lead(face["ink"]) == "arial")
+              # the marks keep their own face: Arial, drawn since v1.104 by the bundled metric-compatible
+              # Liberation Sans that the export embeds too (fonts-metric.js) — never the chrome's face
+              and lead(face["ink"]) in ("arial", "ma liberation sans"))
         results.append({"tool": "Helvetica Neue through the chrome", "ok": ok,
                         "why": json.dumps({k: lead(v) for k, v in face.items()})})
 
