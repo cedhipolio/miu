@@ -2640,6 +2640,11 @@ async function loadPdf(file){
       if(det){ _detached=det; base=det.bytes; }
     }catch(e){ LOG("detach step skipped",e&&e.message); }
     S.docBytes=(base===buf)?buf.slice(0):base.slice(0);   // clean copy for vector export / re-edit
+    /* v1.111 — and the file AS IT CAME, for the workspace's hand-over (_miuHandoff). Ced: "the rfds is
+       flattening now". `S.docBytes` has our redlines detached, so an RFDS opened here and moved to an RFDS
+       tab arrived without them — the RFDS tool had nothing to make editable, and whatever it could not
+       detach itself was drawn into the page. The other tool now gets the original and detaches them itself. */
+    S.srcBytes=buf.slice(0);
     const _doc=await pdfjsLib.getDocument({data:(base===buf)?buf:base.slice(0)}).promise;
     if(stale()){ try{ _doc.destroy(); }catch(e){} return; }
     if(!_doc.numPages)throw new Error("Invalid PDF structure (no pages)");
@@ -14943,7 +14948,7 @@ function _miuHandoff(){
   if(!S.doc||!S.docBytes||!S.pages||!S.pages.length)return null;
   const n=Math.min(8,S.pages.length), txt=[];
   for(let i=0;i<n;i++){ const P=S.pages[i]; if(P&&P.items)txt.push(P.items.map(t=>String(t.str||"")).join(" ")); }
-  return {bytes:S.docBytes,name:String(S.name||"document"),text:txt.join("\n"),
+  return {bytes:S.srcBytes||S.docBytes,name:String(S.name||"document"),text:txt.join("\n"),
           marks:(S.annos||[]).length+(S.lines||[]).length,ready:S.pages.slice(0,Math.min(3,S.pages.length)).every(P=>P&&P.items)};
 }
 /* v97 — and the text straight from the PDF, so the decision does not wait on (or miss) pages the tool
