@@ -631,6 +631,31 @@ async def main():
         check("no page errors (v1.110)", not errs, errs)
         await b.close()
 
+        # ---- v1.111 — a redlined RFDS routed from Mark It Up by its pages keeps its redlines ----
+        RFS = os.path.join(TMP, "rfsrc.pdf"); c = _cv.Canvas(RFS, pagesize=(842, 595)); c.setFont("Helvetica", 10)
+        for txt in ["RFDS Details  Site Details  Supplier Redline As Built RFDS", "Antenna Position Details (Final)  Rad Center (Design) 283",
+                    "RF Inventory Details (Final)  Sec- Pos  Equipment Type"]:
+            c.drawString(60, 520, txt); c.drawString(300, 400, "283"); c.showPage()
+        c.save()
+        b, pg, errs = await fresh(p)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", RFS); await pg.wait_for_timeout(3000)
+        await r.evaluate('''()=>{ const it=S.pages[1].items.find(x=>x.str.trim()==="283"); const id=addText(1,it.nx-0.003,it.ny-0.002,"288");
+           const a=S.annos.find(z=>z.id===id); a.nw=it.nw+0.012; a.nh=it.nh+0.004; layoutAnnos(); }''')
+        await pg.keyboard.press("Escape")
+        async with pg.expect_download(timeout=30000) as dl: await r.evaluate('()=>{ exportPdf(); }')
+        RED = os.path.join(TMP, "SITE9.pdf"); await (await dl.value).save_as(RED)
+        await b.close()
+        b, pg, errs = await fresh(p, route=True)
+        await pg.wait_for_timeout(5000)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", RED); await pg.wait_for_timeout(14000)
+        tabs = await pg.evaluate("MIU_WS.tabs()")
+        rt = [t for t in tabs if t["tool"] == "rfds" and t["name"]]
+        got = (await (await frame_of(pg, rt[0]["id"])).evaluate('S.annos.filter(a=>a.kind!=="stamp").map(a=>a.text+"@"+a.page)')) if rt else None
+        check("v1.111 a redlined RFDS opened in Mark It Up and moved to RFDS keeps its redlines, editable", got == ["288@1"], (tabs, got))
+        check("no page errors (v1.111)", not errs, errs)
+        await b.close()
+
         # ---- falls back to a single Mark It Up if frames cannot be reached ----
         b, pg, errs = await fresh(p, init="if(window===window.top){Object.defineProperty(HTMLIFrameElement.prototype,'contentDocument',{get(){return null}});}")
         await pg.wait_for_timeout(5000)
