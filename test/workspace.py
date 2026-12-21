@@ -656,6 +656,101 @@ async def main():
         check("no page errors (v1.111)", not errs, errs)
         await b.close()
 
+        # ---- v1.112 — encrypted PDFs (owner password) unlock on open and export plain, in both tools ----
+        import pypdf
+        ENC = {}
+        for alg in ["AES-256", "RC4-128"]:
+            w = pypdf.PdfWriter(clone_from=PDF); w.encrypt(user_password="", owner_password="owner", algorithm=alg)
+            ENC[alg] = os.path.join(TMP, "enc-%s.pdf" % alg); w.write(ENC[alg])
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", ENC["AES-256"]); await pg.wait_for_timeout(3000)
+        await m.evaluate('()=>{ addText(0,.3,.3,"FIELD (OK)"); layoutAnnos(); }'); await pg.keyboard.press("Escape")
+        async with pg.expect_download(timeout=60000) as dl: await m.evaluate('()=>{ exportPdf(); }')
+        mo = os.path.join(TMP, "enc-miu-out.pdf"); await (await dl.value).save_as(mo)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", ENC["RC4-128"]); await pg.wait_for_timeout(3000)
+        await r.evaluate('()=>{ addText(0,.3,.3,"288"); layoutAnnos(); }'); await pg.keyboard.press("Escape")
+        async with pg.expect_download(timeout=60000) as dl: await r.evaluate('()=>{ exportPdf(); }')
+        ro = os.path.join(TMP, "enc-rfds-out.pdf"); await (await dl.value).save_as(ro)
+        res = []
+        for f, want in [(mo, "FIELD (OK)"), (ro, "288")]:
+            rd = pypdf.PdfReader(f)
+            res.append([rd.is_encrypted, len(rd.pages), [str(a.get_object().get("/Contents", "")) for a in (rd.pages[0].get("/Annots") or [])], "Page 2" in (rd.pages[1].extract_text() or "")])
+        check("v1.112 an encrypted PDF (AES-256 in Mark It Up, RC4 in RFDS) exports plain, with its redline and its text",
+              res == [[False, 10, ["FIELD (OK)"], True], [False, 10, ["288"], True]], res)
+        check("no page errors (v1.112)", not errs, errs)
+        await b.close()
+
+        # ---- v1.113 — host services reach the tabs; saves survive a full local store; Ctrl+S always saves ----
+        HOST = '''if(window===window.top){ window.__saved=[]; window.__kv={};
+          window.claude={use:async n=>n==="downloads"?{save:async o=>{ window.__saved.push(o.filename); }}:null};
+          window.storage={get:async k=>(k in window.__kv?{key:k,value:window.__kv[k]}:null),set:async(k,v)=>{ window.__kv[k]=v; return {key:k,value:v}; },
+            list:async p=>({keys:Object.keys(window.__kv).filter(k=>!p||k.indexOf(p)===0)}),delete:async k=>{ delete window.__kv[k]; return {deleted:true}; }}; }'''
+        b, pg, errs = await fresh(p, init=HOST)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await m.evaluate('()=>{ addText(0,.3,.3,"NOTE"); layoutAnnos(); autosave(true); }'); await pg.wait_for_timeout(1500)
+        await m.evaluate('()=>{ exportPdf(); }'); await pg.wait_for_timeout(3000)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await r.evaluate('()=>{ addText(0,.3,.3,"288"); layoutAnnos(); }'); await pg.keyboard.press("Escape")
+        await r.evaluate('()=>{ exportPdf(); }'); await pg.wait_for_timeout(3000)
+        hs = await pg.evaluate('[window.__saved, Object.keys(window.__kv).filter(k=>/autosave/.test(k)).length]')
+        check("v1.113 on claude.ai both tabs export through the host's downloads and save to its storage", len(hs[0]) == 2 and hs[1] >= 1, hs)
+        check("no page errors (v1.113 host)", not errs, errs)
+        await b.close()
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        q = await m.evaluate('''async()=>{ const real=Storage.prototype.setItem;
+            Storage.prototype.setItem=function(k){ if(/autosave/.test(k))throw new DOMException("quota","QuotaExceededError"); return real.apply(this,arguments); };
+            addText(0,.3,.3,"KEEP ME"); layoutAnnos();
+            const r=await saveObj(saveKey(), savePayload()); const back=await _lsUnpack(await store.get(saveKey()));
+            Storage.prototype.setItem=real; return [r.ok, r.shed.length, (back&&back.annos||[]).map(a=>a.text)]; }''')
+        check("v1.113 a save still lands when local storage is full (the large store has it)", q == [True, 0, ["KEEP ME"]], q)
+        # Ctrl+S while a redline is being typed, and while focus is on the workspace page itself
+        await m.evaluate('()=>{ window.__nSave=0; document.getElementById("saveBtn").addEventListener("click",()=>window.__nSave++); }')
+        await m.evaluate('()=>{ const e=document.querySelector(".anno .ed"); if(e){ e.focus(); } }')
+        await pg.keyboard.press("Control+s"); await pg.wait_for_timeout(600)
+        n1 = await m.evaluate('window.__nSave')
+        await pg.evaluate('()=>{ document.activeElement&&document.activeElement.blur(); window.focus(); document.body.focus(); }')
+        await pg.keyboard.press("Control+s"); await pg.wait_for_timeout(800)
+        n2 = await m.evaluate('window.__nSave')
+        fl = await m.evaluate('(document.getElementById("saveFlashTxt")||{}).textContent||""')
+        check("v1.113 Ctrl+S saves while typing a redline and while the workspace page has focus", n1 == 1 and n2 == 2, (n1, n2))
+        check("v1.113 the save flash says when it saved", fl.startswith("Saved · "), fl)
+        # an encrypted file that reached the export still encrypted is unlocked by the load itself
+        import pypdf
+        w = pypdf.PdfWriter(clone_from=PDF); w.encrypt(user_password="", owner_password="o", algorithm="AES-128")
+        EN = os.path.join(TMP, "enc113.pdf"); w.write(EN)
+        await m.evaluate('()=>{ window.__isEnc=MIU_DECRYPT.isEncrypted; MIU_DECRYPT.isEncrypted=()=>false; }')
+        await m.set_input_files("#file", EN); await pg.wait_for_timeout(3000)
+        await m.evaluate('()=>{ MIU_DECRYPT.isEncrypted=window.__isEnc; addText(0,.3,.3,"X"); layoutAnnos(); }')
+        async with pg.expect_download(timeout=60000) as dl: await m.evaluate('()=>{ exportPdf(); }')
+        eo = os.path.join(TMP, "enc113-out.pdf"); await (await dl.value).save_as(eo)
+        check("v1.113 an encrypted file that slipped past the open still exports (the load unlocks it)", not pypdf.PdfReader(eo).is_encrypted)
+        check("no page errors (v1.113)", not errs, errs)
+        await b.close()
+        # the last session comes back after a refresh
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await m.evaluate('()=>{ addText(0,.3,.3,"MIU NOTE"); layoutAnnos(); autosave(true); }')
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        r = await frame_of(pg, "t2"); await r.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await r.evaluate('()=>{ addText(0,.4,.4,"288"); layoutAnnos(); autosave(true); }'); await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(4000)
+        await pg.reload(); await pg.wait_for_timeout(6000)
+        t1 = await frame_of(pg, "t1")
+        ttl = await t1.evaluate('(()=>{ const d=document.getElementById("dlg"); return d&&d.classList.contains("show")?document.getElementById("dlgTitle").textContent:""; })()')
+        await t1.evaluate('()=>{ const b=[...document.querySelectorAll("#dlgBtns button")].find(b=>/Recover/.test(b.textContent)); b&&b.click(); }')
+        await pg.wait_for_timeout(12000)
+        tabs = await pg.evaluate("MIU_WS.tabs()"); got = []
+        for t in tabs:
+            if t["name"]:
+                fr = await frame_of(pg, t["id"]); got.append([t["tool"], await fr.evaluate('S.annos.filter(a=>a.kind!=="stamp").map(a=>a.text)'), t["active"]])
+        check("v1.113 after a refresh the last session is offered and comes back, in order, with its redlines",
+              ttl == "Recover your last session?" and got == [["miu", ["MIU NOTE"], False], ["rfds", ["288"], True]], (ttl, got))
+        check("no page errors (v1.113 session)", not errs, errs)
+        await b.close()
+
         # ---- falls back to a single Mark It Up if frames cannot be reached ----
         b, pg, errs = await fresh(p, init="if(window===window.top){Object.defineProperty(HTMLIFrameElement.prototype,'contentDocument',{get(){return null}});}")
         await pg.wait_for_timeout(5000)
