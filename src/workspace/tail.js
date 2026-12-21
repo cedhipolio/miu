@@ -439,6 +439,128 @@ function claimIcon(){
   }catch(e){}
 }
 /* ---- start ---------------------------------------------------------------------------------------- */
+/* =================================================================================================
+   v1.113 — THE LAST SESSION COMES BACK AFTER A REFRESH. Ced: "the recover does not appear once
+   refreshing". Recovery was keyed on the DOCUMENT: the redlines saved in this browser were offered when
+   the same PDF was opened again — but a refresh opens nothing, so nothing was offered, and the PDF itself
+   was never kept. The workspace now keeps the open documents (as they were opened) in this browser's
+   large store, beside the redlines the tools already save, and the list of tabs that held them. After a
+   refresh it asks once — "Recover your last session?" — and reopens each document in the tool it was in,
+   with its redlines (the tools' own recover answers itself, `__miuAutoRecover`), on the tab that was in
+   front. "Start fresh" forgets the session; the redlines stay saved and are still offered when that PDF
+   is opened again.
+   ================================================================================================= */
+const wsdb=(function(){
+  let dbp=null;
+  const open=()=>dbp||(dbp=new Promise(res=>{ try{ const r=indexedDB.open("miu-store",1);
+    r.onupgradeneeded=()=>{ try{ r.result.createObjectStore("kv"); }catch(e){} };
+    r.onsuccess=()=>res(r.result); r.onerror=()=>res(null); }catch(e){ res(null); } }));
+  const req=(mode,fn)=>open().then(db=>{ if(!db)throw new Error("no IndexedDB");
+    return new Promise((res,rej)=>{ let q; try{ const x=db.transaction("kv",mode); q=fn(x.objectStore("kv"));
+      x.oncomplete=()=>res(q?q.result:undefined); x.onerror=()=>rej(x.error); x.onabort=()=>rej(x.error); }catch(e){ rej(e); } }); });
+  return { get:k=>req("readonly",s=>s.get(k)).catch(()=>null), set:(k,v)=>req("readwrite",s=>s.put(v,k)),
+           del:k=>req("readwrite",s=>s.delete(k)).catch(()=>{}),
+           keys:p=>req("readonly",s=>s.getAllKeys()).then(a=>(a||[]).map(String).filter(k=>k.indexOf(p)===0)).catch(()=>[]) };
+})();
+let _sessOn=false, _sessBusy=false, _sessSig=null;
+const _sessStored=new Set();
+function sessionDocs(){
+  const out=[];
+  WS.tabs.forEach(t=>{
+    if(!t.ready||!docInfo(t))return;
+    let h=null; try{ const w=twin(t); h=w&&typeof w._miuHandoff==="function"?w._miuHandoff():null; }catch(e){}
+    if(!h||!h.bytes||!h.bytes.byteLength)return;
+    const name=/\.pdf$/i.test(h.name)?h.name:(h.name+".pdf");
+    out.push({key:t.tool+"|"+name+"|"+h.bytes.byteLength, tool:t.tool, name, active:t.id===WS.active, bytes:h.bytes});
+  });
+  return out;
+}
+async function sessionSync(force){
+  if(!_sessOn||_sessBusy)return;
+  _sessBusy=true;
+  try{
+    const docs=sessionDocs();
+    const sig=docs.map(d=>d.key+(d.active?"*":"")).join(";");
+    if(sig===_sessSig&&!force)return;
+    for(const d of docs){
+      if(_sessStored.has(d.key))continue;
+      await wsdb.set("ws_doc:"+d.key, d.bytes.slice(0));
+      _sessStored.add(d.key);
+    }
+    await wsdb.set("ws_session",{ts:Date.now(),docs:docs.map(d=>({key:d.key,tool:d.tool,name:d.name,active:d.active}))});
+    const keep=new Set(docs.map(d=>"ws_doc:"+d.key));
+    for(const k of await wsdb.keys("ws_doc:"))if(!keep.has(k)){ await wsdb.del(k); _sessStored.delete(k.slice(7)); }
+    _sessSig=sig;
+  }catch(e){ log("session not kept:",e&&e.message||e); }
+  finally{ _sessBusy=false; }
+}
+async function sessionBoot(t0){
+  let sess=null; try{ sess=await wsdb.get("ws_session"); }catch(e){}
+  const docs=(sess&&Array.isArray(sess.docs))?sess.docs:[];
+  if(!docs.length||window.__MIU_NOSESSION){ _sessOn=true; return; }
+  const w0=twin(t0);
+  const names=docs.map(d=>String(d.name).replace(/\.pdf$/i,"")+(d.tool==="rfds"?"  (RFDS)":"  (Mark It Up)"));
+  let when=""; try{ when=new Date(sess.ts).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}); }catch(e){}
+  let go="no";
+  try{
+    go=await w0.uiConfirm({title:"Recover your last session?",
+      message:(docs.length===1?"This document was":docs.length+" documents were")+" open"+(when?" ("+when+")":"")+":\n• "+names.join("\n• ")+
+        "\n\nThey reopen in the tools they were in, with the redlines saved in this browser.",
+      buttons:[{id:"yes",label:"Recover",primary:true},{id:"no",label:"Start fresh"}]});
+  }catch(e){ go="no"; }
+  if(go!=="yes"){
+    try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); }catch(e){}
+    _sessOn=true; return;
+  }
+  let usedFirst=false, front=null, n=0;
+  const order=new Map();
+  for(const d of docs){
+    const bytes=await wsdb.get("ws_doc:"+d.key); if(!bytes)continue;
+    let dst=null;
+    if(!usedFirst&&t0.tool===d.tool&&!docInfo(t0)){ dst=t0; usedFirst=true; }
+    else { dst=claimSpare(d.tool); if(!dst){ dst=await newTab(d.tool); await dst.readyP; } }
+    if(!dst||!dst.ready)continue;
+    const w=twin(dst); if(!w)continue;
+    try{ w.__miuAutoRecover=true; }catch(e){}
+    await activate(dst.id);
+    const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
+    _routing=true;
+    try{ await open.call(w,new w.File([bytes],d.name,{type:"application/pdf"})); n++; }
+    catch(e){ log("session: could not reopen",d.name,e&&e.message||e); }
+    finally{ _routing=false; }
+    try{ dst._routeKey=d.name.replace(/\.pdf$/i,"")+"|"+bytes.byteLength; }catch(e){}
+    setTimeout(()=>{ try{ w.__miuAutoRecover=false; }catch(e){} },10000);
+    if(d.active)front=dst;
+    order.set(dst,order.size);
+  }
+  /* the tabs stand in the order they stood in */
+  try{ WS.tabs.sort((a,b)=>(order.has(a)?order.get(a):1e3)-(order.has(b)?order.get(b):1e3)); }catch(e){}
+  if(!usedFirst&&!docInfo(t0)&&WS.tabs.length>1)dropTab(t0);
+  if(front)await activate(front.id);
+  renderTabs(true);
+  try{ const w=twin(front||byId(WS.active)); w&&w.toast&&w.toast("Recovered "+n+" document"+(n===1?"":"s")+" from your last session"); }catch(e){}
+  _sessOn=true; setTimeout(()=>sessionSync(true),3000);
+}
+/* v1.113 — KEYS PRESSED WHILE THE WORKSPACE ITSELF HAS FOCUS STILL REACH THE TOOL. Ced: "ctrl s is not
+   working sometimes along with other shortcuts". Every shortcut lives in a tab, and a key goes to whatever
+   has focus — after a tab is closed, or a click lands on the space around the frames, that is this page,
+   where no shortcut exists (and Ctrl+S opened the browser's own "save page"). Such a key is handed to the
+   tab in front, as the same key, and focus goes back to that tab. */
+function wireKeys(){
+  const fwd=type=>e=>{
+    const t=byId(WS.active); if(!t||!t.ready)return;
+    const w=twin(t), d=tdoc(t); if(!w||!d)return;
+    if(typing(document.activeElement))return;
+    let ev; try{ ev=new w.KeyboardEvent(type,{key:e.key,code:e.code,location:e.location,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,
+      altKey:e.altKey,metaKey:e.metaKey,repeat:e.repeat,bubbles:true,cancelable:true,composed:true}); }catch(x){ return; }
+    const tgt=(d.activeElement&&d.activeElement!==d.body)?d.activeElement:(d.body||d.documentElement);
+    const passed=tgt.dispatchEvent(ev);
+    if(!passed||((e.ctrlKey||e.metaKey)&&/^(s|e)$/i.test(String(e.key))))e.preventDefault();
+    if(type==="keydown"){ try{ t.frame.focus(); w.focus(); }catch(x){} }
+  };
+  document.addEventListener("keydown",fwd("keydown"),true);
+  document.addEventListener("keyup",fwd("keyup"),true);
+}
 async function start(){
   if(!window.__MIU_SHELL_HTML)return false;
   await miuPanelCss();
@@ -467,7 +589,13 @@ async function start(){
   window.addEventListener("resize",()=>{ clearTimeout(rt); clearTimeout(rt2);
     rt=setTimeout(()=>{ alignAll(); renderTabs(true); },350);
     rt2=setTimeout(()=>{ alignAll(); renderTabs(true); },1100); });
-  setInterval(()=>{ try{ autoRoute(); }catch(e){} },600);
+  setInterval(()=>{ try{ autoRoute(); WS.tabs.concat(Object.values(WS.spare||{})).forEach(x=>{ if(x&&x.frame)bridgeHost(x.frame.contentWindow); }); }catch(e){} },600);
+  /* v1.113 — keys from this page reach the tab in front; the last session is offered back and kept */
+  wireKeys();
+  sessionBoot(t);
+  setInterval(()=>{ sessionSync(false); },2500);
+  addEventListener("pagehide",()=>{ sessionSync(false); });
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden")sessionSync(false); });
   /* v1.102 — once the first tab is up and idle, a spare of each tool is booted behind it */
   setTimeout(()=>{ warmSpare(t.tool==="rfds"?"miu":"rfds"); warmSpare(t.tool); },2500);
   setInterval(()=>{ try{ renderTabs(false); live().forEach(t=>{ const d=tdoc(t), b=d&&d.getElementById("modeTabs");

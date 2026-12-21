@@ -201,6 +201,28 @@ function hookLook(t){
     g.__ws=true; w[n]=g; });
 }
 
+/* v1.113 — THE HOST'S SERVICES REACH EVERY TAB. Ced: "downloading is not working … the tool fails the
+   backup sometimes". On claude.ai the page runs as an artifact, and the host lends it two things through
+   the TOP window: `window.claude` (the downloads capability — a published artifact cannot start a
+   download any other way) and, where offered, `window.storage`. Since v81 each tool runs in a tab FRAME,
+   and a frame has neither — so an export fell back to a link the artifact frame blocks (the download
+   "did nothing"), and saves never reached the host's storage. Each tab now sees the workspace's own,
+   live (a getter, so a service the host attaches later is seen too). Outside claude.ai there is nothing
+   to lend and nothing changes. */
+function bridgeHost(w){
+  if(!w)return;
+  ["claude","storage"].forEach(n=>{
+    try{
+      if(window[n]==null)return;
+      const own=Object.getOwnPropertyDescriptor(w,n);
+      if(own&&!own.configurable)return;
+      if(own&&own.get&&own.get.__ws)return;
+      const g=()=>window[n]; g.__ws=true;
+      Object.defineProperty(w,n,{configurable:true,enumerable:false,get:g,set:v=>{ try{ Object.defineProperty(w,n,{configurable:true,writable:true,value:v}); }catch(e){} }});
+    }catch(e){ log("host "+n+" not lent to the tab:",e&&e.message||e); }
+  });
+}
+
 /* ---- dressing a tab: the switch, the logo switch, Shift+M ------------------------------------------ */
 function swLabel(b,rfds){
   b.setAttribute("role","switch"); b.setAttribute("aria-checked",rfds?"true":"false");
@@ -302,6 +324,7 @@ async function newTab(tool,opts){
     fr.addEventListener("load",async()=>{
       /* every load — including a tool's own Home, which reloads its frame — dresses it again */
       t.loaded=true; t.ready=false; t.applied=null;
+      bridgeHost(fr.contentWindow);
       const ok=await whenReady(t);
       t.ready=ok;
       /* a tab reloaded by its own Home boots from its own saved look — the latest — so nothing is

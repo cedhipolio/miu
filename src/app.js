@@ -2625,8 +2625,17 @@ async function loadPdf(file){
     setStatus("Starting…");
     await ensureWorker();
     setStatus("Reading PDF…");
-    const buf=await file.arrayBuffer();
+    let buf=await file.arrayBuffer();
     if(stale())return;
+    /* v1.112 — an encrypted PDF (an "owner password": it opens, but editing is restricted) is unlocked here,
+       once, so the export — pdf-lib, which does not decrypt — and everything else get a plain file
+       (pdfdecrypt.js). Ced: "PDF EXPORT FAILED: INPUT DOCUMENT TO `PDFDOCUMENT.LOAD` IS ENCRYPTED". */
+    if(typeof miuUnlockPdf==="function"&&MIU_DECRYPT.isEncrypted(buf)){
+      setStatus("Unlocking an encrypted PDF…");
+      buf=await miuUnlockPdf(buf,LOG);
+      if(stale())return;
+      if(!window._miuLockedWhy){ try{ toast("Encrypted PDF unlocked — it opens, marks up and exports as usual"); }catch(e){} }
+    }
     /* 6fe — OURS COME OFF BEFORE pdf.js EVER SEES THE FILE. pdf.js paints annotation appearance streams
        into the page canvas, so a redlined RFDS opened here used to show its old marks as part of the
        PAGE — nothing the tool could select, move or delete. They are detached first and handed back as
@@ -12731,7 +12740,10 @@ async function exportPdf(){
     LOG("Export complete, size",blob.size);
     /* 6cn — the prompt used to open on the same tick as the download click, so the dialog could arrive
        before the browser had taken the file. Give the download a moment to start, and only then ask. */
-  }catch(e){ hideProg(); setStatus("PDF export failed: "+e.message,true); LOG("Export error",e); if(_echoConsole)console.error(e); }
+  }catch(e){ hideProg();
+    /* v1.112 — a locked file says why, in words, instead of pdf-lib's message */
+    const why=/encrypt/i.test(String(e&&e.message))?("this PDF is encrypted and could not be unlocked"+(window._miuLockedWhy?" — "+window._miuLockedWhy:"")+". Save an unlocked copy (print to PDF) and open that."):e.message;
+    setStatus("PDF export failed: "+why,true); LOG("Export error",e); if(_echoConsole)console.error(e); }
 }
 /* ================================================================================================
    6ez — HANDING THE FILE OVER, WHEREVER THE TOOL IS RUNNING.

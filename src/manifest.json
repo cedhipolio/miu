@@ -35,6 +35,7 @@
       [
         "guard.js",
         "fonts.js",
+        "pdfdecrypt.js",
         "app.js",
         "fonts-metric.js",
         "ma.js",
@@ -45,6 +46,7 @@
         "customtools.js",
         "wsfallback.js",
         "motion.js",
+        "savekit.js",
         "harden.js"
       ]
     ],
@@ -68,15 +70,16 @@
       ],
       {
         "data-title": "RFDS Redlining Tool",
-        "data-sha": "cce6b2b95a40",
-        "data-bytes": "1485339",
-        "data-embedded": "2026-12-15"
+        "data-sha": "0eb3bbb7d210",
+        "data-bytes": "1501919",
+        "data-embedded": "2026-12-18"
       }
     ]
   ],
   "ours": [
     "guard.js",
     "fonts.js",
+    "pdfdecrypt.js",
     "app.js",
     "ma.js",
     "stamp.js",
@@ -88,6 +91,7 @@
     "harden.js",
     "workspace.js",
     "fonts-metric.js",
-    "motion.js"
+    "motion.js",
+    "savekit.js"
   ]
 }
