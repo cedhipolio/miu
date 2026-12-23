@@ -751,6 +751,208 @@ async def main():
         check("no page errors (v1.113 session)", not errs, errs)
         await b.close()
 
+        # ---- v1.114 ----
+        import pypdf, base64 as _b64
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        # a PDF dropped on a tab with a document opens in a new tab — and that tab exports (no "type NaN")
+        b64 = _b64.b64encode(open(PDF, "rb").read()).decode()
+        await m.evaluate("""b=>{ const by=Uint8Array.from(atob(b),c=>c.charCodeAt(0)); const f=new File([by],"dropped.pdf",{type:"application/pdf"});
+            const dt=new DataTransfer(); dt.items.add(f); const el=document.querySelector(".page");
+            el.dispatchEvent(new DragEvent("dragover",{dataTransfer:dt,bubbles:true,cancelable:true})); el.dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true})); }""", b64)
+        await pg.wait_for_timeout(5000)
+        tabs = await pg.evaluate("MIU_WS.tabs()"); n = await frame_of(pg, tabs[-1]["id"])
+        await n.evaluate('()=>{ addText(0,.3,.3,"X"); layoutAnnos(); }')
+        async with pg.expect_download(timeout=60000) as dl: await n.evaluate('()=>{ exportPdf(); }')
+        nd = os.path.join(TMP, "dropped-out.pdf"); await (await dl.value).save_as(nd)
+        check("v1.114 a PDF opened by drag-drop into a new tab exports (no 'type NaN')", len(pypdf.PdfReader(nd).pages) > 0)
+        # B / I / U and the case on the mini toolbar in Mark It Up; new redlines keep them; the export writes them
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(600)
+        id1 = await m.evaluate('(()=>{ setMode("redline"); const id=addText(0,.3,.5,"field verified. new mount"); layoutAnnos(); selectAnno(id); return id; })()')
+        btns = await m.evaluate('[...document.querySelectorAll("#annobar .miu-tsgrp button")].map(b=>b.textContent)')
+        for k in ["b", "i", "u"]: await m.evaluate(f'()=>document.querySelector("#annobar [data-ts={k}]").click()')
+        await m.evaluate('()=>miuTextStyle.recase("sentence")')
+        mk = await m.evaluate(f'(()=>{{ const a=S.annos.find(z=>z.id==={id1}); return [a.font,!!a.uline,a.text]; }})()')
+        nw = await m.evaluate('(()=>{ selectAnno(null); setMode("redline"); maShowToolStyle("redline"); const id=addText(0,.3,.6,"next"); layoutAnnos(); const a=S.annos.find(z=>z.id===id); return [a.font,!!a.uline]; })()')
+        check("v1.114 Mark It Up mini toolbar: B/I/U and Aa act on the text, and the next redline keeps B/I/U",
+              btns == ["B", "I", "U", "Aa"] and mk == ["arialbolditalic", True, "Field verified. New mount"] and nw == ["arialbolditalic", True], (btns, mk, nw))
+        # RFDS: the same four, a double-click on the box (not the letters) edits, a corner sizes the whole redline
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        rid = await r.evaluate('(()=>{ const id=addText(0,.3,.5,"MODEL A"); layoutAnnos(); selectAnno(id); return id; })()')
+        await pg.keyboard.press("Escape"); await r.evaluate(f'()=>selectAnno({rid})'); await pg.wait_for_timeout(400)
+        for k in ["b", "u"]: await r.evaluate(f'()=>document.querySelector("#annobar [data-ts={k}]").click()')
+        await r.evaluate('()=>miuTextStyle.recase("lower")')
+        rk = await r.evaluate(f'(()=>{{ const a=S.annos.find(z=>z.id==={rid}); return [!!a.bold,!!a.uline,a.text]; }})()')
+        fe = await (await r.frame_element()).bounding_box()
+        h = await r.evaluate('()=>{ const e=[...document.querySelectorAll(".miu-selhost .rz.se, .anno.sel > .rz.se")].filter(e=>e.getBoundingClientRect().width>0).pop(); const q=e.getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; }')
+        s0 = await r.evaluate(f'S.annos.find(z=>z.id==={rid}).size')
+        await pg.mouse.move(fe["x"]+h[0], fe["y"]+h[1]); await pg.mouse.down(); await pg.mouse.move(fe["x"]+h[0]+40, fe["y"]+h[1]+20, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(400)
+        s1 = await r.evaluate(f'S.annos.find(z=>z.id==={rid}).size')
+        await r.evaluate('()=>{ document.activeElement&&document.activeElement.blur(); }')
+        pt = await r.evaluate(f'(()=>{{ const d=document.querySelector(\'.annolayer .anno[data-id="{rid}"], .annolayer-under .anno[data-id="{rid}"]\'); const q=d.getBoundingClientRect(); return [q.x+1,q.y+q.height/2]; }})()')
+        await pg.mouse.dblclick(fe["x"]+pt[0], fe["y"]+pt[1]); await pg.wait_for_timeout(300)
+        ed = await r.evaluate('[!!(document.activeElement&&document.activeElement.classList.contains("ed")), !!document.querySelector(".anno.editing")]')
+        await pg.keyboard.press("Escape")
+        rn = await r.evaluate('(()=>{ selectAnno(null); const id=addText(0,.3,.7,"NEW"); layoutAnnos(); const a=S.annos.find(z=>z.id===id); return [!!a.bold,!!a.uline]; })()')
+        async with pg.expect_download(timeout=60000) as dl: await r.evaluate('()=>{ exportPdf(); }')
+        ro = os.path.join(TMP, "rfds-bold.pdf"); await (await dl.value).save_as(ro)
+        fonts = set(); ul = False
+        for a in pypdf.PdfReader(ro).pages[0].get("/Annots") or []:
+            a = a.get_object(); apn = a.get("/AP")
+            if not apn: continue
+            nn = apn["/N"].get_object(); res = nn.get("/Resources")
+            if res and "/Font" in res:
+                for _, v in res["/Font"].get_object().items(): fonts.add(str(v.get_object().get("/BaseFont")))
+            if " l S" in nn.get_data().decode("latin1"): ul = True
+        check("v1.114 RFDS mini toolbar: B/U and Aa act on the text; the next redline keeps them; the export is Times-Bold and underlined",
+              rk == [True, True, "model a"] and rn == [True, True] and "/Times-Bold" in fonts and ul, (rk, rn, fonts, ul))
+        check("v1.114 RFDS: a corner handle sizes the whole text", s1 > s0 * 1.5, (s0, s1))
+        check("v1.114 RFDS: a double-click on the text box (not the letters) opens the text", ed == [True, True], ed)
+        # lighter when idle: no endless decoration, no per-frame work, almost no style passes
+        await r.evaluate('()=>{ selectAnno(null); }'); await pg.wait_for_timeout(5000)
+        cdp = await pg.context.new_cdp_session(pg); await cdp.send("Performance.enable")
+        g = lambda ms: {x["name"]: x["value"] for x in ms["metrics"]}
+        m0 = g(await cdp.send("Performance.getMetrics")); await pg.wait_for_timeout(5000); m1 = g(await cdp.send("Performance.getMetrics"))
+        inf = await r.evaluate('document.getAnimations().filter(a=>{ try{ return a.effect.getComputedTiming().iterations===Infinity; }catch(e){ return false; } }).map(a=>a.animationName)')
+        check("v1.114 idle: no endless decoration and almost no style work", not inf and (m1["RecalcStyleCount"] - m0["RecalcStyleCount"]) < 100 and (m1["TaskDuration"] - m0["TaskDuration"]) < 0.4,
+              (inf, m1["RecalcStyleCount"] - m0["RecalcStyleCount"], round(m1["TaskDuration"] - m0["TaskDuration"], 3)))
+        check("no page errors (v1.114)", not errs, errs)
+        await b.close()
+
+        # ---- v1.115 — case per click (with Title), fonts for a selection, RFDS selection frame and Mark It Up's bar ----
+        BAR = '''()=>{ const b=document.getElementById("multibar"); return [...b.children].filter(e=>getComputedStyle(e).display!=="none"&&!e.hidden&&!e.classList.contains("sep")&&!e.classList.contains("mb-lbl"))
+            .map(e=>e.classList.contains("miu-tsgrp")?[...e.querySelectorAll("[data-ts],[data-tcase],[data-tsfont]")].map(x=>Object.keys(x.dataset)[0]).join("+"):Object.keys(e.dataset).map(k=>k+"="+e.dataset[k]).join(",")); }'''
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await m.evaluate('(()=>{ window._ids=[addText(0,.3,.3,"field one"),addText(0,.3,.4,"field two"),addText(0,.3,.5,"field three")]; layoutAnnos(); })()')
+        await pg.wait_for_timeout(800); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+        await m.evaluate('()=>{ selectAnno(null); _ids.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(500)
+        seq = []
+        for i in range(4):
+            await m.evaluate('()=>document.querySelector("#multibar [data-tcase]").click()'); seq.append(await m.evaluate('S.annos.find(a=>a.id===_ids[0]).text'))
+        await m.evaluate('()=>miuTextStyle.setFont("times")')
+        mf = await m.evaluate('_ids.map(i=>S.annos.find(a=>a.id===i).font)')
+        check("v1.115 Aa changes the case on each click — Sentence, Title, UPPER, lower — on every selected text",
+              seq == ["Field one", "Field One", "FIELD ONE", "field one"], seq)
+        check("v1.115 Mark It Up: one font for every selected text, from the selection bar", mf == ["times"] * 3 and await m.evaluate('!!document.querySelector("#multibar [data-tsfont] *")'), mf)
+        miubar = [x for x in await m.evaluate(BAR) if x not in ("mbprops=1", "mbsw=1", "mbarrow=1")]
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await r.evaluate('(()=>{ window._ids=[addText(0,.3,.3,"MODEL A"),addText(0,.3,.4,"MODEL B"),addText(0,.4,.5,"MODEL C")]; layoutAnnos(); })()')
+        await pg.wait_for_timeout(800); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+        await r.evaluate('()=>{ selectAnno(null); _ids.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(500)
+        rfbar = await r.evaluate(BAR)
+        check("v1.115 the RFDS selection bar is Mark It Up's, control for control and in order", rfbar == miubar, (rfbar, miubar))
+        fe = await (await r.frame_element()).bounding_box()
+        g = await r.evaluate('(()=>{ const f=document.querySelector(".miu-gframe .miu-gmove"); if(!f)return null; const q=f.getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; })()')
+        before = await r.evaluate('_ids.map(i=>S.annos.find(z=>z.id===i).nx)')
+        if g:
+            await pg.mouse.move(fe["x"]+g[0], fe["y"]+g[1]); await pg.mouse.down(); await pg.mouse.move(fe["x"]+g[0]+60, fe["y"]+g[1]+30, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(400)
+        after = await r.evaluate('_ids.map(i=>S.annos.find(z=>z.id===i).nx)')
+        check("v1.115 RFDS: a selection of several gets a frame whose grip moves all of it", g is not None and all(a2 > b2 + 0.03 for a2, b2 in zip(after, before)), (g, before, after))
+        await r.evaluate('()=>miuTextStyle.setFont("arial")'); await r.evaluate('()=>document.querySelector("#multibar [data-ts=b]").click()')
+        rf = await r.evaluate('_ids.map(i=>{ const a=S.annos.find(z=>z.id===i); return [a.ffam,!!a.bold]; })')
+        async with pg.expect_download(timeout=60000) as dl: await r.evaluate('()=>{ exportPdf(); }')
+        ro = os.path.join(TMP, "rfds-fonts.pdf"); await (await dl.value).save_as(ro)
+        fonts = set()
+        for a in pypdf.PdfReader(ro).pages[0].get("/Annots") or []:
+            nn = a.get_object()["/AP"]["/N"].get_object(); res = nn.get("/Resources")
+            if res and "/Font" in res:
+                for _, v in res["/Font"].get_object().items(): fonts.add(str(v.get_object().get("/BaseFont")))
+        check("v1.115 RFDS: a font for every selected text, drawn and exported (Arial Bold → Helvetica-Bold)",
+              rf == [["arial", True]] * 3 and fonts == {"/Helvetica-Bold"}, (rf, fonts))
+        check("no page errors (v1.115)", not errs, errs)
+        await b.close()
+
+        # ---- v1.116 — the RFDS selection frame sizes every selected text, and its inside drags all of it, live ----
+        b, pg, errs = await fresh(p)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await r.evaluate('(()=>{ window._ids=[addText(0,.35,.40,"WR-VG86ST-BRD"),addText(0,.35,.42,"WR-VG66ST-BRD"),addText(0,.35,.44,"FB-L98B-034")]; layoutAnnos(); })()')
+        await pg.wait_for_timeout(800); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+        await r.evaluate('()=>{ selectAnno(null); _ids.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(500)
+        fe = await (await r.frame_element()).bounding_box()
+        GEO116 = '''_ids.map(i=>{ const d=[...document.querySelectorAll('.anno[data-id="'+i+'"]')].find(n=>!n.classList.contains("miu-selmirror")); const q=d.getBoundingClientRect(); const a=S.annos.find(z=>z.id===i); return [Math.round(q.left),Math.round(q.right),Math.round(q.top),+(+a.size).toFixed(2)]; })'''
+        async def handle(pos, dx, dy):
+            h = await r.evaluate('(p)=>{ const e=document.querySelector(".miu-gframe .miu-grz."+p); if(!e)return null; const q=e.getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; }', pos)
+            if h:
+                await pg.mouse.move(fe["x"]+h[0], fe["y"]+h[1]); await pg.mouse.down()
+                await pg.mouse.move(fe["x"]+h[0]+dx, fe["y"]+h[1]+dy, steps=6); await pg.mouse.up(); await pg.wait_for_timeout(400)
+            return h
+        g0 = await r.evaluate(GEO116)
+        await handle("e", 40, 0); g1 = await r.evaluate(GEO116)
+        check("v1.116 RFDS: the frame's right handle widens every selected text, left edges held",
+              all(b1[0] == a1[0] and b1[1] - b1[0] >= a1[1] - a1[0] + 35 for a1, b1 in zip(g0, g1)) and await r.evaluate("S.selMulti.size") == 3, (g0, g1))
+        await handle("w", -30, 0); g2 = await r.evaluate(GEO116)
+        check("v1.116 RFDS: the left handle widens them the other way, right edges held",
+              all(abs(b2[1] - a2[1]) <= 1 and b2[0] <= a2[0] - 25 for a2, b2 in zip(g1, g2)), (g1, g2))
+        await handle("s", 0, 20); g3 = await r.evaluate(GEO116)
+        check("v1.116 RFDS: the bottom handle grows the text of every selected mark", all(c[3] > 9.5 for c in g3), g3)
+        await r.evaluate("undo()"); await pg.wait_for_timeout(400); g3u = await r.evaluate(GEO116)
+        check("v1.116 RFDS: one undo takes back one whole handle drag", [c[3] for c in g3u] == [c[3] for c in g2], (g2, g3u))
+        await r.evaluate('()=>{ selectAnno(null); _ids.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(400)
+        g3u = await r.evaluate(GEO116)
+        await handle("se", 30, 20); g4 = await r.evaluate(GEO116)
+        check("v1.116 RFDS: a corner sizes text and width together", all(b4[3] > a4[3] and b4[1] - b4[0] > a4[1] - a4[0] for a4, b4 in zip(g3u, g4)), (g3u, g4))
+        c = await r.evaluate('(()=>{ const q=document.querySelector(".miu-gframe").getBoundingClientRect(); return [q.left+q.width*0.8,q.top+q.height*0.5,q.left,q.top]; })()')
+        x, y = fe["x"]+c[0], fe["y"]+c[1]
+        await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x+40, y+25, steps=5); await pg.wait_for_timeout(80)
+        mid = await r.evaluate(GEO116); fmid = await r.evaluate('(()=>{ const q=document.querySelector(".miu-gframe").getBoundingClientRect(); return [q.left,q.top]; })()')
+        await pg.mouse.up(); await pg.wait_for_timeout(300)
+        check("v1.116 RFDS: dragging inside the frame moves every selected text live, frame following",
+              all(m2[0] >= a5[0] + 30 and m2[2] >= a5[2] + 18 for a5, m2 in zip(g4, mid)) and fmid[0] >= c[2] + 30 and await r.evaluate("S.selMulti.size") == 3, (g4, mid, c, fmid))
+        t = await r.evaluate('(()=>{ const d=[...document.querySelectorAll(\'.anno[data-id="\'+_ids[1]+\'"]\')].find(n=>!n.classList.contains("miu-selmirror")); const q=d.getBoundingClientRect(); return [q.left+q.width/2,q.top+q.height/2]; })()')
+        await pg.mouse.dblclick(fe["x"]+t[0], fe["y"]+t[1]); await pg.wait_for_timeout(400)
+        st = await r.evaluate("[document.activeElement.isContentEditable, String(S.sel)===String(_ids[1])]")
+        check("v1.116 RFDS: a double-click inside the frame opens that text for editing", st == [True, True], st)
+        check("no page errors (v1.116)", not errs, errs)
+        await b.close()
+
+        # ---- v1.117 — Port Level Details is redlined even when Analyze did not read its pages ----
+        from reportlab.pdfgen import canvas as _cv2
+        PLV = os.path.join(TMP, "plv RFDS.pdf"); c = _cv2.Canvas(PLV, pagesize=(792, 612))
+        c.setFont("Helvetica-Bold", 14); c.drawString(40, 570, "Antenna Position Details (Final)"); c.setFont("Times-Roman", 10)
+        rows = [("Sec-Pos", "A-1", "B-1", "C-1"), ("Vendor", "CCI", "CCI", "CCI"), ("Model", "TPA65R-BU8DA-K", "TPA65R-BU8DA-K", "TPA65R-BU8DA-K"),
+                ("Rad Center (Design)", "283", "283", "283"), ("Azimuth (Design)", "14", "134", "254")]
+        for i, rr in enumerate(rows):
+            y = 520 - i * 26; c.drawString(40, y, rr[0])
+            for j, v in enumerate(rr[1:]):
+                w = c.stringWidth(v, "Times-Roman", 10); c.drawString(300 + j * 150 - w / 2, y, v)
+            c.line(30, y - 8, 760, y - 8)
+        for j in range(4): c.line(220 + j * 150, 540, 220 + j * 150, 400)
+        c.showPage(); c.setFont("Helvetica-Bold", 14); c.drawString(40, 570, "Port Level Details (Final)"); c.setFont("Times-Roman", 10)
+        cols = [("Sec-Pos", 60), ("Port", 160), ("Technology", 260), ("Vendor", 380), ("Model", 540)]
+        for n, x in cols: c.drawString(x, 520, n)
+        c.line(30, 512, 760, 512)
+        k = 0
+        for sp in ["A-1", "B-1", "C-1"]:
+            for port, tech in [("1", "LTE 700"), ("2", "LTE 1900")]:
+                y = 495 - k * 22; k += 1
+                for (n, x), v in zip(cols, (sp, port, tech, "CCI", "TPA65R-BU8DA-K")): c.drawString(x, y, v)
+                c.line(30, y - 8, 760, y - 8)
+        c.showPage(); c.save()
+        b, pg, errs = await fresh(p)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PLV); await pg.wait_for_timeout(2500)
+        PLVN = '[1].map(i=>S.annos.filter(a=>a.page===i&&a.kind!=="stamp").map(a=>a.text))[0]'
+        await r.evaluate('async()=>{ S.analysis=null; await analyzeRFDS(new Set([0])); }'); await pg.wait_for_timeout(800)
+        unread = await r.evaluate('(S.analysis.portLevel.rows||[]).length')
+        await r.evaluate('()=>{ S.analysis.antennaPosition.forEach(x=>{ if(x.secPos==="A-1"){ x.model="TPA65R-BU8DA"; x._ownFix=x.model; } }); applyAnalysis("add",null); }'); await pg.wait_for_timeout(600)
+        got = await r.evaluate(PLVN)
+        check("v1.117 a narrowed Analyze still holds Port Level, and Apply redlines it", unread == 6 and got == ["TPA65R-BU8DA"] * 2, (unread, got))
+        await r.evaluate('()=>{ S.annos=S.annos.filter(a=>a.page!==1); layoutAnnos(); S.analysis.antennaPosition.forEach(x=>{ if(x.secPos==="B-1"){ x.model="TPA65R-BU8DA"; x._ownFix=x.model; } }); applyAnalysis("replace","antennaPosition"); }'); await pg.wait_for_timeout(600)
+        got2 = await r.evaluate(PLVN)
+        check("v1.117 Replace redlines → This tab on Antenna Position re-checks Port Level", sorted(got2) == ["TPA65R-BU8DA"] * 4, got2)
+        nd = await r.evaluate('(()=>{ const c=portLevelCheck(); return [c.mismatch.length, c.redlined.length]; })()')
+        check("v1.117 the Port Level check then reads those rows as redlined", nd == [4, 4], nd)
+        check("no page errors (v1.117)", not errs, errs)
+        await b.close()
+
         # ---- falls back to a single Mark It Up if frames cannot be reached ----
         b, pg, errs = await fresh(p, init="if(window===window.top){Object.defineProperty(HTMLIFrameElement.prototype,'contentDocument',{get(){return null}});}")
         await pg.wait_for_timeout(5000)

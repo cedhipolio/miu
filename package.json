@@ -1,6 +1,6 @@
 {
   "name": "mark-it-up",
-  "version": "1.113.0",
+  "version": "1.117.0",
   "private": true,
   "description": "Single-file PDF redlining tool for mount analyses and construction drawings",
   "type": "module",
