@@ -32,6 +32,14 @@ const log=(...a)=>{ try{ console.info("[workspace]",...a); }catch(e){} };
 
 /* ---- what goes into every tab --------------------------------------------------------------------- */
 const CHILD_CSS=`@@CSS_PART@@
+/* ---- v1.114: lighter to draw, the same look. Ced: "most of the time, the tool lags. if it was because of
+   the neumorphism, make it less but retain the design language". Measured idle (two documents open, nothing
+   touched): 15% of the CPU and 578 style passes in 10 s. The heavy parts were a glow animation that never
+   stopped, a per-frame loop (rfds-patches/layer-steps.js), a blur behind the ribbon — whose ground is 94%
+   opaque, so the blur showed almost nothing — and raised shadows 8px soft on every control. The raise and
+   the press stay; they are drawn closer and softer-edged for less. */
+:root{--emb-d:2px!important;--emb-b:4px!important;--emb-id:1.5px!important;--emb-ib:3px!important}
+.toolbar,#miniBar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* ---- v1.109: a PDF dragged over a tab that holds a document — it will open in a new tab ---------- */
 html.ws-dropping body::after{content:"Drop to open in a new tab";position:fixed;inset:10px;z-index:2147483000;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--accent,#3b82f6);border-radius:14px;
@@ -102,6 +110,22 @@ const PARITY_CSS=`/* v99 — a selected RFDS mark wears Mark It Up's furniture; 
    draw the delete badge once (the RFDS build adds its own glyph as well as the button's text) */
 .anno:not(.sel) > .mov,.anno:not(.sel) > .rot,.anno:not(.sel) > .lup,.anno:not(.sel) > .ldn,.anno:not(.sel) > .rz{display:none!important}
 .anno:not(.sel) > .x{opacity:0!important;pointer-events:none!important}
+/* v1.114 — every handle of a selected RFDS text can be taken. Ced: "selected items in rfds especially the
+   texts, you should be able to adjust their sizes using the drag markers". An RFDS redline is one line of
+   8pt text, about 11px tall, and its side handles ran the full height of the box above the corners: on a
+   box that short the corners were buried under them (a corner grab took the side handle — width only).
+   The corners now sit outside the box and on top; the sides are short and centred; top and bottom stand
+   clear of the corners; and every handle has a wider reach than it shows. */
+.anno.sel > .rz.nw,.anno.sel > .rz.ne,.anno.sel > .rz.se,.anno.sel > .rz.sw,
+.miu-selhost .rz.nw,.miu-selhost .rz.ne,.miu-selhost .rz.se,.miu-selhost .rz.sw{width:11px!important;height:11px!important;z-index:10!important}
+.anno.sel > .rz.nw,.miu-selhost .rz.nw{top:-10px!important;left:-10px!important;bottom:auto!important;right:auto!important}
+.anno.sel > .rz.ne,.miu-selhost .rz.ne{top:-10px!important;right:-10px!important;bottom:auto!important;left:auto!important}
+.anno.sel > .rz.se,.miu-selhost .rz.se{bottom:-10px!important;right:-10px!important;top:auto!important;left:auto!important}
+.anno.sel > .rz.sw,.miu-selhost .rz.sw{bottom:-10px!important;left:-10px!important;top:auto!important;right:auto!important}
+.anno.sel > .rz.e,.anno.sel > .rz.w,.miu-selhost .rz.e,.miu-selhost .rz.w{top:calc(50% - 6px)!important;bottom:auto!important;height:12px!important;width:8px!important;z-index:9!important}
+.anno.sel > .rz.n,.miu-selhost .rz.n{top:-13px!important}
+.anno.sel > .rz.s,.miu-selhost .rz.s{bottom:-13px!important}
+.anno.sel > .rz::after,.miu-selhost .rz::after{content:"";position:absolute;inset:-5px}
 .anno > .x::before{content:none!important}
 .anno > .x{display:flex!important;align-items:center;justify-content:center;font-size:11px!important;line-height:1!important}
 .annolayer,.annolayer-under{isolation:isolate}

@@ -47,6 +47,8 @@
         "wsfallback.js",
         "motion.js",
         "savekit.js",
+        "perfkit.js",
+        "textstyle.js",
         "harden.js"
       ]
     ],
@@ -70,9 +72,9 @@
       ],
       {
         "data-title": "RFDS Redlining Tool",
-        "data-sha": "0eb3bbb7d210",
-        "data-bytes": "1501919",
-        "data-embedded": "2026-12-18"
+        "data-sha": "8e6766f74c6b",
+        "data-bytes": "1520823",
+        "data-embedded": "2026-12-23"
       }
     ]
   ],
@@ -92,6 +94,8 @@
     "workspace.js",
     "fonts-metric.js",
     "motion.js",
-    "savekit.js"
+    "savekit.js",
+    "perfkit.js",
+    "textstyle.js"
   ]
 }

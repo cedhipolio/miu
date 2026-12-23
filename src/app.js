@@ -2627,6 +2627,9 @@ async function loadPdf(file){
     setStatus("Reading PDF…");
     let buf=await file.arrayBuffer();
     if(stale())return;
+    /* v1.114 — bytes that came from another tab's window are copied into this one's (pdf-lib, the
+       export, only knows its own window's ArrayBuffer — "type NaN") */
+    if(!(buf instanceof ArrayBuffer))buf=new Uint8Array(buf).slice().buffer;
     /* v1.112 — an encrypted PDF (an "owner password": it opens, but editing is restricted) is unlocked here,
        once, so the export — pdf-lib, which does not decrypt — and everything else get a plain file
        (pdfdecrypt.js). Ced: "PDF EXPORT FAILED: INPUT DOCUMENT TO `PDFDOCUMENT.LOAD` IS ENCRYPTED". */

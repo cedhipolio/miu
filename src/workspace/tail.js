@@ -335,7 +335,7 @@ async function openInNewTab(src,file){
   if(!dst.ready)return null;
   const w=twin(dst); const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
   await activate(dst.id);
-  try{ await open.call(w,file); }catch(e){ log("drop open failed:",e&&e.message||e); }
+  try{ await open.call(w,localFile(w,file)); }catch(e){ log("drop open failed:",e&&e.message||e); }
   renderTabs(true);
   return dst;
 }
@@ -361,6 +361,16 @@ function hookDrops(t){
     })();
   },true);
 }
+/* v1.114 — A FILE CROSSING TABS IS REBUILT IN THE TAB THAT RECEIVES IT. Ced: "PDF EXPORT FAILED: `PDF' MUST
+   BE OF TYPE `STRING' OR 'UINT8ARRAY' OR 'ARRAYBUFFER', BUT WAS ACTUALLY OF TYPE 'NAN'". A PDF dropped on a
+   tab that already held a document (v1.109), or handed from one tool to the other by its name, arrived as
+   the SENDING tab's File — and its bytes as that tab's ArrayBuffer. Each tab is its own window, and pdf-lib
+   checks `instanceof ArrayBuffer` against its own, so the export read the bytes as nothing it knew
+   ("type NaN") and failed. The receiving tab now gets a File of its own. */
+function localFile(w,f){
+  try{ if(f&&w&&w.File&&!(f instanceof w.File))return new w.File([f],f.name||"document.pdf",{type:f.type||"application/pdf",lastModified:f.lastModified||Date.now()}); }catch(e){}
+  return f;
+}
 async function handOff(src,want,file){
   _routing=true;
   try{
@@ -370,7 +380,7 @@ async function handOff(src,want,file){
     if(!dst.ready)return;
     const w=twin(dst); const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
     await activate(dst.id);
-    try{ await open.call(w,file); }catch(e){ log("hand-off open failed:",e&&e.message||e); }
+    try{ await open.call(w,localFile(w,file)); }catch(e){ log("hand-off open failed:",e&&e.message||e); }
     try{ w.toast&&w.toast(want==="rfds"?"RFDS — opened in the RFDS tool":"Opened in Mark It Up"); }catch(e){}
     if(srcEmpty&&WS.tabs.length>1)dropTab(src);
     else renderTabs(true);

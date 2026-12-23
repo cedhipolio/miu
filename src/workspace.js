@@ -61,6 +61,14 @@ html.pal-ontel #toolbar .thm-tog.mode-tog[aria-checked="true"] .mt-rfds{color:va
 .logo-wm.mode-logo:active .logo-swap{transform:scale(.9) rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.logo-swap{transition:opacity .15s}}
 
+/* ---- v1.114: lighter to draw, the same look. Ced: "most of the time, the tool lags. if it was because of
+   the neumorphism, make it less but retain the design language". Measured idle (two documents open, nothing
+   touched): 15% of the CPU and 578 style passes in 10 s. The heavy parts were a glow animation that never
+   stopped, a per-frame loop (rfds-patches/layer-steps.js), a blur behind the ribbon — whose ground is 94%
+   opaque, so the blur showed almost nothing — and raised shadows 8px soft on every control. The raise and
+   the press stay; they are drawn closer and softer-edged for less. */
+:root{--emb-d:2px!important;--emb-b:4px!important;--emb-id:1.5px!important;--emb-ib:3px!important}
+.toolbar,#miniBar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* ---- v1.109: a PDF dragged over a tab that holds a document — it will open in a new tab ---------- */
 html.ws-dropping body::after{content:"Drop to open in a new tab";position:fixed;inset:10px;z-index:2147483000;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--accent,#3b82f6);border-radius:14px;
@@ -131,6 +139,22 @@ const PARITY_CSS=`/* v99 — a selected RFDS mark wears Mark It Up's furniture; 
    draw the delete badge once (the RFDS build adds its own glyph as well as the button's text) */
 .anno:not(.sel) > .mov,.anno:not(.sel) > .rot,.anno:not(.sel) > .lup,.anno:not(.sel) > .ldn,.anno:not(.sel) > .rz{display:none!important}
 .anno:not(.sel) > .x{opacity:0!important;pointer-events:none!important}
+/* v1.114 — every handle of a selected RFDS text can be taken. Ced: "selected items in rfds especially the
+   texts, you should be able to adjust their sizes using the drag markers". An RFDS redline is one line of
+   8pt text, about 11px tall, and its side handles ran the full height of the box above the corners: on a
+   box that short the corners were buried under them (a corner grab took the side handle — width only).
+   The corners now sit outside the box and on top; the sides are short and centred; top and bottom stand
+   clear of the corners; and every handle has a wider reach than it shows. */
+.anno.sel > .rz.nw,.anno.sel > .rz.ne,.anno.sel > .rz.se,.anno.sel > .rz.sw,
+.miu-selhost .rz.nw,.miu-selhost .rz.ne,.miu-selhost .rz.se,.miu-selhost .rz.sw{width:11px!important;height:11px!important;z-index:10!important}
+.anno.sel > .rz.nw,.miu-selhost .rz.nw{top:-10px!important;left:-10px!important;bottom:auto!important;right:auto!important}
+.anno.sel > .rz.ne,.miu-selhost .rz.ne{top:-10px!important;right:-10px!important;bottom:auto!important;left:auto!important}
+.anno.sel > .rz.se,.miu-selhost .rz.se{bottom:-10px!important;right:-10px!important;top:auto!important;left:auto!important}
+.anno.sel > .rz.sw,.miu-selhost .rz.sw{bottom:-10px!important;left:-10px!important;top:auto!important;right:auto!important}
+.anno.sel > .rz.e,.anno.sel > .rz.w,.miu-selhost .rz.e,.miu-selhost .rz.w{top:calc(50% - 6px)!important;bottom:auto!important;height:12px!important;width:8px!important;z-index:9!important}
+.anno.sel > .rz.n,.miu-selhost .rz.n{top:-13px!important}
+.anno.sel > .rz.s,.miu-selhost .rz.s{bottom:-13px!important}
+.anno.sel > .rz::after,.miu-selhost .rz::after{content:"";position:absolute;inset:-5px}
 .anno > .x::before{content:none!important}
 .anno > .x{display:flex!important;align-items:center;justify-content:center;font-size:11px!important;line-height:1!important}
 .annolayer,.annolayer-under{isolation:isolate}
@@ -1029,7 +1053,7 @@ async function openInNewTab(src,file){
   if(!dst.ready)return null;
   const w=twin(dst); const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
   await activate(dst.id);
-  try{ await open.call(w,file); }catch(e){ log("drop open failed:",e&&e.message||e); }
+  try{ await open.call(w,localFile(w,file)); }catch(e){ log("drop open failed:",e&&e.message||e); }
   renderTabs(true);
   return dst;
 }
@@ -1055,6 +1079,16 @@ function hookDrops(t){
     })();
   },true);
 }
+/* v1.114 — A FILE CROSSING TABS IS REBUILT IN THE TAB THAT RECEIVES IT. Ced: "PDF EXPORT FAILED: `PDF' MUST
+   BE OF TYPE `STRING' OR 'UINT8ARRAY' OR 'ARRAYBUFFER', BUT WAS ACTUALLY OF TYPE 'NAN'". A PDF dropped on a
+   tab that already held a document (v1.109), or handed from one tool to the other by its name, arrived as
+   the SENDING tab's File — and its bytes as that tab's ArrayBuffer. Each tab is its own window, and pdf-lib
+   checks `instanceof ArrayBuffer` against its own, so the export read the bytes as nothing it knew
+   ("type NaN") and failed. The receiving tab now gets a File of its own. */
+function localFile(w,f){
+  try{ if(f&&w&&w.File&&!(f instanceof w.File))return new w.File([f],f.name||"document.pdf",{type:f.type||"application/pdf",lastModified:f.lastModified||Date.now()}); }catch(e){}
+  return f;
+}
 async function handOff(src,want,file){
   _routing=true;
   try{
@@ -1064,7 +1098,7 @@ async function handOff(src,want,file){
     if(!dst.ready)return;
     const w=twin(dst); const open=(w.loadPdf&&w.loadPdf.__orig)||w.loadPdf;
     await activate(dst.id);
-    try{ await open.call(w,file); }catch(e){ log("hand-off open failed:",e&&e.message||e); }
+    try{ await open.call(w,localFile(w,file)); }catch(e){ log("hand-off open failed:",e&&e.message||e); }
     try{ w.toast&&w.toast(want==="rfds"?"RFDS — opened in the RFDS tool":"Opened in Mark It Up"); }catch(e){}
     if(srcEmpty&&WS.tabs.length>1)dropTab(src);
     else renderTabs(true);

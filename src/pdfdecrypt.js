@@ -360,7 +360,18 @@ async function miuUnlockPdf(buf,log){
     if(typeof PDFLib==="undefined"||!PDFLib.PDFDocument){ miuGuardLoad.n=(miuGuardLoad.n||0)+1; if(miuGuardLoad.n<120)setTimeout(miuGuardLoad,500); return; }
     if(PDFLib.PDFDocument.load.__miu)return;
     const D=PDFLib.PDFDocument, load0=D.load.bind(D);
+    /* v1.114 — bytes from another tab's window ("type NaN" from pdf-lib) are copied into this one's */
+    const local=b=>{
+      if(b==null||typeof b==="string"||b instanceof Uint8Array||b instanceof ArrayBuffer)return b;
+      const tag=Object.prototype.toString.call(b);
+      try{
+        if(tag==="[object ArrayBuffer]")return new Uint8Array(b).slice();
+        if(/Array\]$/.test(tag)&&b.buffer)return new Uint8Array(b.buffer,b.byteOffset||0,b.byteLength).slice();
+      }catch(e){}
+      return b;
+    };
     const wrapped=async function(bytes,opts){
+      bytes=local(bytes);
       try{ return await load0(bytes,opts); }
       catch(e){
         if((opts&&opts.ignoreEncryption)||!/encrypt/i.test(String(e&&e.message)))throw e;
