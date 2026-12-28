@@ -49,6 +49,7 @@
         "savekit.js",
         "perfkit.js",
         "textstyle.js",
+        "xfer.js",
         "harden.js"
       ]
     ],
@@ -72,9 +73,9 @@
       ],
       {
         "data-title": "RFDS Redlining Tool",
-        "data-sha": "8e6766f74c6b",
-        "data-bytes": "1520823",
-        "data-embedded": "2026-12-23"
+        "data-sha": "92652c4f9cd3",
+        "data-bytes": "1530515",
+        "data-embedded": "2026-12-28"
       }
     ]
   ],
@@ -96,6 +97,7 @@
     "motion.js",
     "savekit.js",
     "perfkit.js",
-    "textstyle.js"
+    "textstyle.js",
+    "xfer.js"
   ]
 }

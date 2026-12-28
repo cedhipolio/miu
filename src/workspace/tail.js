@@ -201,6 +201,16 @@ function stripInto(t,list,left){
   p.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation();
     if(d.getElementById("modeMenu"))closeMenu(); else openMenu(d,p); });
   bar.appendChild(p);
+  /* v1.119 — two or more documents open: Export all (review, then save every one) */
+  const nDocs=list.filter(x=>x.has).length;
+  if(nDocs>=2){
+    const xa=d.createElement("button"); xa.type="button"; xa.className="mtab mxa";
+    xa.innerHTML='<b>\u2913 Export all</b>'; xa.title="Review every redlined page in the "+nDocs+" open documents, then save them all";
+    xa.setAttribute("aria-label","Export all"); dressPill(xa);
+    if(cs)xa.style.background="color-mix(in srgb, #3d7bfd 26%, "+cs.backgroundColor+")";
+    xa.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); if(XA.on)exportAllClose(); else exportAllOpen(); });
+    bar.appendChild(xa);
+  }
   bar.dataset.left=left; placeStrip(d,left);
 }
 /* v87 — THE STRIP SITS ON THE LOG PILL'S LINE, EXACTLY. Ced: "why isn't it aligned on logs". It took its
@@ -405,7 +415,7 @@ async function routeTo(src,want,h,key){
 let _sig="", _asig="";
 function renderTabs(force){
   const L=live();
-  const list=WS.tabs.map(t=>{ const i=docInfo(t); return {id:t.id,tool:t.tool,name:i?i.name:NAME[t.tool],title:i?i.title:EMPTY[t.tool]}; });
+  const list=WS.tabs.map(t=>{ const i=docInfo(t); return {id:t.id,tool:t.tool,name:i?i.name:NAME[t.tool],title:i?i.title:EMPTY[t.tool],has:!!(i&&t.ready)}; });
   const sig=JSON.stringify(list)+"|"+WS.active+"|"+L.map(t=>{ const d=tdoc(t); return d.documentElement.className+"/"+d.body.className; }).join(",")+"|"+innerWidth+"x"+innerHeight;
   if(!force&&sig===_sig)return;
   /* v82 — something changed inside a tab on its own (a document opened, a tool's Home, the ribbon moved):
@@ -427,7 +437,7 @@ function renderTabs(force){
   L.forEach(t=>stripInto(t,list,left));
   /* and each tab as wide in one copy as in every other */
   try{
-    const rows=L.map(t=>[...tdoc(t).querySelectorAll("#modeTabs .mtab:not(.mplus)")]);
+    const rows=L.map(t=>[...tdoc(t).querySelectorAll("#modeTabs .mtab:not(.mplus):not(.mxa)")]);
     (rows[0]||[]).forEach((_,i)=>{ const W=Math.ceil(Math.max(...rows.map(r=>r[i]?r[i].getBoundingClientRect().width:0)));
       rows.forEach(r=>{ if(r[i]){ r[i].style.width=W+"px"; } }); });
   }catch(e){}
