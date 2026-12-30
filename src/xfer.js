@@ -469,3 +469,112 @@
     }
   }catch(e){}
 })();
+
+/* v1.131 — Ced: "the ribbon is acting up most of the time. when in expanded mode, make sure all icons fit in 2 rows".
+   Two causes. Only FIND and VIEW were fitted to two rows; every other group was capped at a fixed column count,
+   so a group that grew (five tools under My tools) went to three rows, the line overflowed and VIEW wrapped to a
+   line of its own. And the fit was measured before the interface's font had swapped in, so VIEW was sized for the
+   wrong text and spilled. Now every group of the expanded top ribbon takes the narrowest width that keeps it to
+   two rows, and the fit runs again when the fonts finish loading and when a group's contents change. */
+(function(){
+  try{
+    if(typeof fitGroupRows!=="function")return;
+    const side=()=>{ try{ return (typeof RIBBON_SIDE==="function")?!!RIBBON_SIDE():document.body.classList.contains("ribbonright"); }catch(e){ return false; } };
+    fitGroupRows=function(){
+      const tb=document.getElementById("toolbar"); if(!tb)return;
+      let changed=false;
+      const on=!side()&&document.body.classList.contains("colmax");
+      tb.querySelectorAll(".grp").forEach(g=>{
+        const gw=g.querySelector(":scope > .grow"); if(!gw)return;
+        if(!on){ if(gw.dataset.miuFit||g.hasAttribute("data-maxrows")){ if(gw.style.maxWidth)changed=true; gw.style.removeProperty("max-width"); delete gw.dataset.miuFit; } return; }
+        if(!(g.getBoundingClientRect().width>0))return;
+        const want=Math.max(1,parseInt(g.getAttribute("data-maxrows"),10)||2);
+        const cs=getComputedStyle(gw), gap=parseFloat(cs.columnGap||cs.gap)||6;
+        const ws=[...gw.children].map(c=>c.getBoundingClientRect().width).filter(w=>w>0).map(w=>Math.ceil(w));
+        if(!ws.length)return;
+        const rowsAt=w=>{ let rows=1,cur=0; for(const x of ws){ const add=cur?cur+gap+x:x; if(add>w+0.5&&cur){ rows++; cur=x; } else cur=add; } return rows; };
+        let lo=Math.max.apply(null,ws), hi=ws.reduce((a,b)=>a+b,0)+gap*(ws.length-1), best=hi;
+        while(lo<=hi){ const mid=Math.floor((lo+hi)/2); if(rowsAt(mid)<=want){ best=mid; hi=mid-1; } else lo=mid+1; }
+        const v=Math.ceil(best)+"px"; if(gw.style.maxWidth!==v){ gw.style.maxWidth=v; changed=true; } gw.dataset.miuFit="1";
+      });
+      /* the workspace lines the two tools' ribbons up; a re-fit after that has to be followed by a new line-up */
+      if(changed){ try{ const W=window.parent; if(W&&W!==window&&W.MIU_WS&&W.MIU_WS.realign)W.MIU_WS.realign(); }catch(e){} }
+    };
+    const again=()=>{ try{ (typeof markRibbonRowsSoon==="function")?markRibbonRowsSoon():fitGroupRows(); }catch(e){} };
+    try{ if(document.fonts){ document.fonts.ready.then(again); document.fonts.addEventListener("loadingdone",again); } }catch(e){}
+    try{ const tb=document.getElementById("toolbar");
+      if(tb&&window.MutationObserver){ let q=0; new MutationObserver(recs=>{
+          /* the workspace's alignment seats (.mode-ph / .mode-spacer) and its inline sizing are not content changes:
+             reacting to them re-fitted the groups after the two tools had been lined up */
+          const mine=n=>n.nodeType!==1||(n.classList&&(n.classList.contains("mode-ph")||n.classList.contains("mode-spacer")));
+          if(!recs.some(r=>(r.type==="childList"&&[...r.addedNodes,...r.removedNodes].some(n=>!mine(n)))||r.attributeName==="hidden"))return;
+          if(q)return; q=requestAnimationFrame(()=>{ q=0; again(); }); })
+        .observe(tb,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]}); } }catch(e){}
+    setTimeout(again,0); setTimeout(again,800);
+  }catch(e){}
+})();
+
+/* v1.131 — Ced: "ctrl a is not working on some ui especially on boxes input on top". The tool sends Ctrl+A to the
+   page (select every mark) unless the caret is in a mark or in two panels, so in the site / location / FA code
+   boxes, Find and the rest it took the caret out of the box and selected marks instead. In any text box Ctrl+A now
+   selects that box's text, as everywhere else on a computer. */
+(function(){
+  const TEXTY=/^(text|search|number|email|url|tel|password|)$/i;
+  const isField=t=>!!t&&((t.tagName==="INPUT"&&TEXTY.test(t.type||""))||t.tagName==="TEXTAREA"||(t.isContentEditable&&!(t.closest&&t.closest(".anno"))));
+  window.addEventListener("keydown",e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||String(e.key).toLowerCase()!=="a")return;
+    const t=document.activeElement;
+    if(!isField(t))return;
+    e.stopImmediatePropagation();
+    try{ if(t.select&&t.type!=="number")t.select(); }catch(_){}
+  },true);
+})();
+
+/* v1.132 — Ced: "the user should be able to make the photo (black or red points) change color even if it was just
+   an inserted photo". Only a snapshot taken as a redline re-inked itself when its colour changed. An inserted
+   picture now does too, but only its INK: the near-black and red points (and points already in its previous ink
+   colour) take the new colour; everything else in the picture is left as it was, so a photograph does not turn
+   into a block of colour. It happens when the picture's colour is changed, never on its own. */
+(function(){
+  if(typeof skSyncSnapshotTint!=="function"||typeof skRgb!=="function")return;
+  const near=(r,g,b,c)=>c&&Math.abs(r-c[0])<48&&Math.abs(g-c[1])<48&&Math.abs(b-c[2])<48;
+  /* v1.135 — Ced: "changing colors, change all the colors present except white": every colour in the picture
+     takes the new one; only white (and near-white) is left as it is */
+  const isInk=(r,g,b)=>!(r>230&&g>230&&b>230);
+  let busy=false;
+  function inkSync(){
+    if(busy)return;
+    const want=[];
+    (S.annos||[]).forEach(a=>{
+      if(a.kind!=="img"||a.maKind==="snapshot"||!a.src)return;
+      if(a._inkCol===undefined){ a._inkCol=a.col||null; return; }
+      if(a.col&&a.col!==a._inkCol)want.push(a);
+    });
+    if(!want.length)return;
+    busy=true; let left=want.length;
+    const done=()=>{ if(--left<=0){ busy=false; try{ layoutAnnos(); }catch(e){} try{ autosave(); }catch(e){} } };
+    want.forEach(a=>{
+      const col=a.col, prev=a._inkCol?skRgb(a._inkCol):null, to=skRgb(col);
+      const im=new Image();
+      im.onload=()=>{
+        try{
+          const c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight;
+          const g=c.getContext("2d"); g.drawImage(im,0,0);
+          const D=g.getImageData(0,0,c.width,c.height), d=D.data; let n=0;
+          for(let k=0;k<d.length;k+=4){ if(!d[k+3])continue; if(isInk(d[k],d[k+1],d[k+2],prev)){ d[k]=to[0]; d[k+1]=to[1]; d[k+2]=to[2]; n++; } }
+          g.putImageData(D,0,0);
+          const url=c.toDataURL("image/png");
+          if(a.picRaw){ a.picRaw=url; a._frKey=null; } else a.src=url;
+          a._inkCol=col;
+          try{ LOG("Picture re-inked: "+n+" ink point(s) now "+col); }catch(e){}
+        }catch(e){ a._inkCol=col; }
+        done();
+      };
+      im.onerror=()=>{ a._inkCol=col; done(); };
+      im.src=a.picRaw||((typeof maPicUnframed==="function")?maPicUnframed(a):a.src);
+    });
+  }
+  const s0=skSyncSnapshotTint;
+  skSyncSnapshotTint=function(){ const r=s0.apply(this,arguments); try{ inkSync(); }catch(e){} return r; };
+  window._miuInkSync=inkSync;
+})();

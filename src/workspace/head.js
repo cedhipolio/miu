@@ -36,6 +36,11 @@ const CHILD_CSS=`
 /* v1.128 — Ced: "make the fonts of the UI inter and poppins". Inter for the interface, Poppins for headings
    and the ribbon's group labels; the marks on the PDF keep their own fonts. */
 :root:root{--sans:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif!important}
+/* v1.131 — "not all fonts in ui are changed": the RFDS tool's controls did not inherit a font (buttons and labels
+   fell to the browser's default) and some of its panels named Helvetica outright. Every control and label of the
+   interface takes Inter; the marks on the PDF (.anno, .tspan) and the icon glyphs are left alone. */
+html body :is(button,input,select,textarea,label,.btn,.chip,.cnt,.az-title,.az-tab,.az-box,.statusbar,#detectBanner,#status,#miniBar,#palMenu,.toast,#toast,.railhdr,.mb-name,#logPanel):not(.anno *):not(.anno),
+html body :is(.az-box,#detectBanner,#logPanel,.statusbar,#palMenu,#helpModal,#maPanel,#stampPanel) :is(div,span,b,strong,small,p,td,th,li,label,h1,h2,h3,h4):not(.anno *):not(.tspan){font-family:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif!important}
 html body .grp::before,html body .tp-title,html body .railhdr,#miuXa .xa-hd b,#miuSiteAsk h4,html body h1,html body h2,html body h3,html body h4{font-family:"Poppins","Inter",sans-serif!important}
 @@CSS_PART@@
 /* ---- v1.114: lighter to draw, the same look. Ced: "most of the time, the tool lags. if it was because of
@@ -202,13 +207,19 @@ html.ws-tabs #logPanel{bottom:calc(var(--ws-lift,48px) + 8px)!important}
    with a bar, though a long message still scrolls under the wheel or a finger. */
 html.ws-tabs :is(.miu-card,#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(var(--ws-lift,48px) + 22px)!important;
   margin:0!important;width:400px!important;max-width:calc(100vw - 40px)!important;height:160px!important;min-height:0!important;max-height:none!important;
-  box-sizing:border-box!important;opacity:1!important;pointer-events:auto!important;visibility:visible!important;
+  box-sizing:border-box!important;pointer-events:auto!important;visibility:visible!important;
   transform:translateX(-50%) translateY(calc(var(--i,0) * -12px)) scale(calc(1 - var(--i,0) * .045))!important;transform-origin:50% 0!important;
   transition:transform .5s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * 50ms),filter .35s ease,translate .32s cubic-bezier(.22,1,.36,1),rotate .32s cubic-bezier(.22,1,.36,1)!important;
   touch-action:pan-y;user-select:none;-webkit-font-smoothing:antialiased;scrollbar-width:none!important}
+html.ws-tabs :is(.miu-card:not(.miu-ghost),#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){opacity:1!important}
+html.ws-tabs .miu-card.miu-ghost{opacity:1}
 html.ws-tabs .miu-card *{scrollbar-width:none!important}
 html.ws-tabs .miu-card ::-webkit-scrollbar,html.ws-tabs .miu-card::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 html.ws-tabs .miu-card.swiping{transition:none!important;cursor:grabbing}
+/* v1.132 — "the swipe left and right of cards are weird, it should be anchored in the center": a card being swiped
+   (and one flying off) turns about its own centre, not the top edge the stack hangs the cards from */
+html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk,.miu-card).swiping,
+html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk,.miu-card).miu-ghost{transform-origin:50% 50%!important}
 html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk),html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{background:var(--panel,#24262c)!important;color:var(--ink,#e8e9ec)!important;
   border:1px solid color-mix(in srgb,var(--ink,#888) 12%,transparent)!important;border-radius:16px!important;
   box-shadow:0 16px 40px rgba(0,0,0,.30),0 1px 3px rgba(0,0,0,.18)!important;
@@ -243,7 +254,7 @@ html.ws-tabs .miu-card.miu-in{animation:miuDrop .6s cubic-bezier(.22,1,.36,1) bo
 html.ws-tabs .miu-card.miu-ghost{animation:miuLeave .34s cubic-bezier(.55,0,.75,.3) forwards!important;transition:none!important}
 html.ws-tabs .miu-card.miu-ghost.fly{animation:miuFly .34s cubic-bezier(.4,0,.7,.4) forwards!important}
 @keyframes miuLeave{to{translate:0 60px;opacity:0}}
-@keyframes miuFly{to{translate:var(--fly,520px) 24px;rotate:var(--flyr,16deg);opacity:0}}
+@keyframes miuFly{to{translate:var(--fly,520px) 0;rotate:var(--flyr,10deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){html.ws-tabs .miu-card{transition:none!important}html.ws-tabs .miu-card.miu-in,html.ws-tabs .miu-card.miu-ghost{animation:none!important}}
 /* v1.124 — "no need to hide the log icon when scrolling": the log stays shown whatever the page is doing */
 html.ws-tabs body #logBtn{visibility:visible!important;opacity:1!important;transform:none!important;display:flex!important}

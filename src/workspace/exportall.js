@@ -185,8 +185,10 @@ function xaSiteAsk(t,ts){
 #miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 20px);transform:translateX(-50%);z-index:2147483000;width:440px;
   color:var(--ink,#e8e9ec);font:13px/1.4 var(--sans,system-ui,sans-serif)}
 html.ws-tabs .miu-ask h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
-html.ws-tabs .miu-ask p{margin:4px 0 7px;opacity:.78}
-html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:8px}
+html.ws-tabs .miu-ask p{margin:4px 0 8px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.ws-tabs .miu-ask.miu-card{display:flex!important;flex-direction:column}
+html.ws-tabs .miu-ask .btns{margin-top:auto}
+html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:6px}
 html.ws-tabs .miu-ask p{font-size:11.5px;line-height:1.35}
 html.ws-tabs .miu-ask label{display:flex;flex-direction:column;gap:2px;font:600 9.5px/1.2 "Inter",sans-serif;letter-spacing:.05em;opacity:.8}
 html.ws-tabs .miu-ask input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:5px 7px;font:600 11px "Inter",sans-serif;text-transform:uppercase}
@@ -196,7 +198,7 @@ html.ws-tabs .miu-ask button.pri{background:var(--accent,#3d7bfd);border-color:v
 html.ws-tabs .miu-ask .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
   const box=d.createElement("div"); box.id="miuSiteAsk"; box.className="miu-ask"; box.setAttribute("role","dialog");
   box.innerHTML=`<button class="x" title="Keep it as its own site">×</button><h4>Is this the same site?</h4>
-<p>This document is for <b>${esc(ts)}</b>; the session names files for <b>${esc(sessTxt)}</b>.</p>
+<p title="The session names files for ${esc(sessTxt)}">This document is for <b>${esc(ts)}</b>; the session is <b>${esc(U(NAMING.site))}</b>.</p>
 <div class="row"><label>SITE<input data-k="site" value="${esc(ts)}"></label><label>LOCATION<input data-k="loc" value="${esc(loc)}"></label><label>FA CODE<input data-k="id" value="${esc(id)}"></label></div>
 <div class="btns"><button class="same" title="Name it as ${esc(U(NAMING.site))}">Same site</button><button class="pri own" title="Name it with the details above">Different site</button></div>`;
   const done=same=>{
@@ -485,7 +487,7 @@ function xaRender(){
     where='<b>'+esc(cur?cur.label:"")+'</b><small>No redlines in this document — it will be saved as it is.</small>';
   }
   const n=XA.docs.length, left=XA.seq.length-nOk;
-  const msg=XA.msg||(XA.seq.length&&left?((nEd?nEd+" edited since checked · ":"")+left+" page"+(left===1?"":"s")+" not checked yet — Save all still saves every file."):"");
+  const msg=XA.msg||(XA.seq.length&&left?((nEd?nEd+" edited since checked · ":"")+left+" page"+(left===1?"":"s")+" not checked yet — "+(XA.docs.length===1?"Save still saves it.":"Save all still saves every file.")):"");
   const inp=(k,ph,tt)=>'<input data-n="'+k+'" value="'+esc(NAMING[k]||"")+'" placeholder="'+ph+'" title="'+tt+'" spellcheck="false" autocomplete="off">';
   p.classList.toggle("busy",!!XA.saving);
   p.innerHTML=
@@ -496,10 +498,11 @@ function xaRender(){
     '<div class="xa-tabs" role="tablist">'+tabs+'</div>'+chips+
     '<div class="xa-nav"><div class="xa-where">'+where+'</div>'+act+'</div>'+
     '<div class="xa-ft"><span class="xa-msg">'+esc(msg)+'</span>'+
-      '<span class="xa-mode" role="radiogroup" aria-label="Save as"><button type="button" data-mode="zip" class="'+(XA_MODE==="zip"?"on":"")+'" title="One zip with every file in it">Zip</button>'+
-        '<button type="button" data-mode="pdfs" class="'+(XA_MODE==="pdfs"?"on":"")+'" title="Each document as its own PDF">PDFs</button></span>'+
+      (XA.docs.length===1?'':'<span class="xa-mode" role="radiogroup" aria-label="Save as"><button type="button" data-mode="zip" class="'+(XA_MODE==="zip"?"on":"")+'" title="One zip with every file in it">Zip</button>'+
+        '<button type="button" data-mode="pdfs" class="'+(XA_MODE==="pdfs"?"on":"")+'" title="Each document as its own PDF">PDFs</button></span>')+
       '<button type="button" class="xa-btn xa-cancel">Cancel</button>'+
-      '<button type="button" class="xa-btn xa-save" title="'+(XA_MODE==="zip"?"Every open document, in one zip":"Every open document, each as its own PDF")+'">Save all '+n+(XA_MODE==="zip"?" as zip":" PDFs")+'</button></div>';
+      (XA.docs.length===1?'<button type="button" class="xa-btn xa-save" title="Save the redlined PDF">Save PDF</button></div>':
+      '<button type="button" class="xa-btn xa-save" title="'+(XA_MODE==="zip"?"Every open document, in one zip":"Every open document, each as its own PDF")+'">Save all '+n+(XA_MODE==="zip"?" as zip":" PDFs")+'</button></div>');
 
   p.querySelectorAll("button").forEach(b=>{ if(XA.saving&&!b.classList.contains("xa-x"))b.disabled=true; });
 }
@@ -525,9 +528,9 @@ async function xaSaveAll(){
   if(files.length){
     const w=twin(byId(WS.active)), pre=xaPrefix();
     const zipName=(pre?pre+" - Redlined Files":"Mark It Up - Redlined Files")+".zip";
-    XA.msg=(XA_MODE==="zip"?"Saving "+zipName+"…":"Saving "+files.length+" PDFs…"); xaRender();
+    XA.msg=(files.length===1?"Saving "+files[0].name+"…":XA_MODE==="zip"?"Saving "+zipName+"…":"Saving "+files.length+" PDFs…"); xaRender();
     try{
-      if(XA_MODE==="pdfs"){
+      if(XA_MODE==="pdfs"||files.length===1){
         for(const f of files){ const h=await w._miuDeliverRaw(f.name,f.blob); if(h==="declined"){ how="declined"; break; } if(h!=="blocked")saved++; await new Promise(res=>setTimeout(res,250)); }
         if(how!=="declined")how="each-chosen";
       } else {

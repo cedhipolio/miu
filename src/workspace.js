@@ -42,6 +42,11 @@ const CHILD_CSS=`
 /* v1.128 — Ced: "make the fonts of the UI inter and poppins". Inter for the interface, Poppins for headings
    and the ribbon's group labels; the marks on the PDF keep their own fonts. */
 :root:root{--sans:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif!important}
+/* v1.131 — "not all fonts in ui are changed": the RFDS tool's controls did not inherit a font (buttons and labels
+   fell to the browser's default) and some of its panels named Helvetica outright. Every control and label of the
+   interface takes Inter; the marks on the PDF (.anno, .tspan) and the icon glyphs are left alone. */
+html body :is(button,input,select,textarea,label,.btn,.chip,.cnt,.az-title,.az-tab,.az-box,.statusbar,#detectBanner,#status,#miniBar,#palMenu,.toast,#toast,.railhdr,.mb-name,#logPanel):not(.anno *):not(.anno),
+html body :is(.az-box,#detectBanner,#logPanel,.statusbar,#palMenu,#helpModal,#maPanel,#stampPanel) :is(div,span,b,strong,small,p,td,th,li,label,h1,h2,h3,h4):not(.anno *):not(.tspan){font-family:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif!important}
 html body .grp::before,html body .tp-title,html body .railhdr,#miuXa .xa-hd b,#miuSiteAsk h4,html body h1,html body h2,html body h3,html body h4{font-family:"Poppins","Inter",sans-serif!important}
 
 .thm-tog.mode-tog .mt-i{flex:1;display:flex;align-items:center;justify-content:center;height:20px;z-index:2}
@@ -236,13 +241,19 @@ html.ws-tabs #logPanel{bottom:calc(var(--ws-lift,48px) + 8px)!important}
    with a bar, though a long message still scrolls under the wheel or a finger. */
 html.ws-tabs :is(.miu-card,#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(var(--ws-lift,48px) + 22px)!important;
   margin:0!important;width:400px!important;max-width:calc(100vw - 40px)!important;height:160px!important;min-height:0!important;max-height:none!important;
-  box-sizing:border-box!important;opacity:1!important;pointer-events:auto!important;visibility:visible!important;
+  box-sizing:border-box!important;pointer-events:auto!important;visibility:visible!important;
   transform:translateX(-50%) translateY(calc(var(--i,0) * -12px)) scale(calc(1 - var(--i,0) * .045))!important;transform-origin:50% 0!important;
   transition:transform .5s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * 50ms),filter .35s ease,translate .32s cubic-bezier(.22,1,.36,1),rotate .32s cubic-bezier(.22,1,.36,1)!important;
   touch-action:pan-y;user-select:none;-webkit-font-smoothing:antialiased;scrollbar-width:none!important}
+html.ws-tabs :is(.miu-card:not(.miu-ghost),#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){opacity:1!important}
+html.ws-tabs .miu-card.miu-ghost{opacity:1}
 html.ws-tabs .miu-card *{scrollbar-width:none!important}
 html.ws-tabs .miu-card ::-webkit-scrollbar,html.ws-tabs .miu-card::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 html.ws-tabs .miu-card.swiping{transition:none!important;cursor:grabbing}
+/* v1.132 — "the swipe left and right of cards are weird, it should be anchored in the center": a card being swiped
+   (and one flying off) turns about its own centre, not the top edge the stack hangs the cards from */
+html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk,.miu-card).swiping,
+html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk,.miu-card).miu-ghost{transform-origin:50% 50%!important}
 html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk),html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{background:var(--panel,#24262c)!important;color:var(--ink,#e8e9ec)!important;
   border:1px solid color-mix(in srgb,var(--ink,#888) 12%,transparent)!important;border-radius:16px!important;
   box-shadow:0 16px 40px rgba(0,0,0,.30),0 1px 3px rgba(0,0,0,.18)!important;
@@ -277,7 +288,7 @@ html.ws-tabs .miu-card.miu-in{animation:miuDrop .6s cubic-bezier(.22,1,.36,1) bo
 html.ws-tabs .miu-card.miu-ghost{animation:miuLeave .34s cubic-bezier(.55,0,.75,.3) forwards!important;transition:none!important}
 html.ws-tabs .miu-card.miu-ghost.fly{animation:miuFly .34s cubic-bezier(.4,0,.7,.4) forwards!important}
 @keyframes miuLeave{to{translate:0 60px;opacity:0}}
-@keyframes miuFly{to{translate:var(--fly,520px) 24px;rotate:var(--flyr,16deg);opacity:0}}
+@keyframes miuFly{to{translate:var(--fly,520px) 0;rotate:var(--flyr,10deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){html.ws-tabs .miu-card{transition:none!important}html.ws-tabs .miu-card.miu-in,html.ws-tabs .miu-card.miu-ghost{animation:none!important}}
 /* v1.124 — "no need to hide the log icon when scrolling": the log stays shown whatever the page is doing */
 html.ws-tabs body #logBtn{visibility:visible!important;opacity:1!important;transform:none!important;display:flex!important}
@@ -1093,8 +1104,10 @@ function xaSiteAsk(t,ts){
 #miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 20px);transform:translateX(-50%);z-index:2147483000;width:440px;
   color:var(--ink,#e8e9ec);font:13px/1.4 var(--sans,system-ui,sans-serif)}
 html.ws-tabs .miu-ask h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
-html.ws-tabs .miu-ask p{margin:4px 0 7px;opacity:.78}
-html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:8px}
+html.ws-tabs .miu-ask p{margin:4px 0 8px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.ws-tabs .miu-ask.miu-card{display:flex!important;flex-direction:column}
+html.ws-tabs .miu-ask .btns{margin-top:auto}
+html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:6px}
 html.ws-tabs .miu-ask p{font-size:11.5px;line-height:1.35}
 html.ws-tabs .miu-ask label{display:flex;flex-direction:column;gap:2px;font:600 9.5px/1.2 "Inter",sans-serif;letter-spacing:.05em;opacity:.8}
 html.ws-tabs .miu-ask input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:5px 7px;font:600 11px "Inter",sans-serif;text-transform:uppercase}
@@ -1104,7 +1117,7 @@ html.ws-tabs .miu-ask button.pri{background:var(--accent,#3d7bfd);border-color:v
 html.ws-tabs .miu-ask .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
   const box=d.createElement("div"); box.id="miuSiteAsk"; box.className="miu-ask"; box.setAttribute("role","dialog");
   box.innerHTML=`<button class="x" title="Keep it as its own site">×</button><h4>Is this the same site?</h4>
-<p>This document is for <b>${esc(ts)}</b>; the session names files for <b>${esc(sessTxt)}</b>.</p>
+<p title="The session names files for ${esc(sessTxt)}">This document is for <b>${esc(ts)}</b>; the session is <b>${esc(U(NAMING.site))}</b>.</p>
 <div class="row"><label>SITE<input data-k="site" value="${esc(ts)}"></label><label>LOCATION<input data-k="loc" value="${esc(loc)}"></label><label>FA CODE<input data-k="id" value="${esc(id)}"></label></div>
 <div class="btns"><button class="same" title="Name it as ${esc(U(NAMING.site))}">Same site</button><button class="pri own" title="Name it with the details above">Different site</button></div>`;
   const done=same=>{
@@ -1393,7 +1406,7 @@ function xaRender(){
     where='<b>'+esc(cur?cur.label:"")+'</b><small>No redlines in this document — it will be saved as it is.</small>';
   }
   const n=XA.docs.length, left=XA.seq.length-nOk;
-  const msg=XA.msg||(XA.seq.length&&left?((nEd?nEd+" edited since checked · ":"")+left+" page"+(left===1?"":"s")+" not checked yet — Save all still saves every file."):"");
+  const msg=XA.msg||(XA.seq.length&&left?((nEd?nEd+" edited since checked · ":"")+left+" page"+(left===1?"":"s")+" not checked yet — "+(XA.docs.length===1?"Save still saves it.":"Save all still saves every file.")):"");
   const inp=(k,ph,tt)=>'<input data-n="'+k+'" value="'+esc(NAMING[k]||"")+'" placeholder="'+ph+'" title="'+tt+'" spellcheck="false" autocomplete="off">';
   p.classList.toggle("busy",!!XA.saving);
   p.innerHTML=
@@ -1404,10 +1417,11 @@ function xaRender(){
     '<div class="xa-tabs" role="tablist">'+tabs+'</div>'+chips+
     '<div class="xa-nav"><div class="xa-where">'+where+'</div>'+act+'</div>'+
     '<div class="xa-ft"><span class="xa-msg">'+esc(msg)+'</span>'+
-      '<span class="xa-mode" role="radiogroup" aria-label="Save as"><button type="button" data-mode="zip" class="'+(XA_MODE==="zip"?"on":"")+'" title="One zip with every file in it">Zip</button>'+
-        '<button type="button" data-mode="pdfs" class="'+(XA_MODE==="pdfs"?"on":"")+'" title="Each document as its own PDF">PDFs</button></span>'+
+      (XA.docs.length===1?'':'<span class="xa-mode" role="radiogroup" aria-label="Save as"><button type="button" data-mode="zip" class="'+(XA_MODE==="zip"?"on":"")+'" title="One zip with every file in it">Zip</button>'+
+        '<button type="button" data-mode="pdfs" class="'+(XA_MODE==="pdfs"?"on":"")+'" title="Each document as its own PDF">PDFs</button></span>')+
       '<button type="button" class="xa-btn xa-cancel">Cancel</button>'+
-      '<button type="button" class="xa-btn xa-save" title="'+(XA_MODE==="zip"?"Every open document, in one zip":"Every open document, each as its own PDF")+'">Save all '+n+(XA_MODE==="zip"?" as zip":" PDFs")+'</button></div>';
+      (XA.docs.length===1?'<button type="button" class="xa-btn xa-save" title="Save the redlined PDF">Save PDF</button></div>':
+      '<button type="button" class="xa-btn xa-save" title="'+(XA_MODE==="zip"?"Every open document, in one zip":"Every open document, each as its own PDF")+'">Save all '+n+(XA_MODE==="zip"?" as zip":" PDFs")+'</button></div>');
 
   p.querySelectorAll("button").forEach(b=>{ if(XA.saving&&!b.classList.contains("xa-x"))b.disabled=true; });
 }
@@ -1433,9 +1447,9 @@ async function xaSaveAll(){
   if(files.length){
     const w=twin(byId(WS.active)), pre=xaPrefix();
     const zipName=(pre?pre+" - Redlined Files":"Mark It Up - Redlined Files")+".zip";
-    XA.msg=(XA_MODE==="zip"?"Saving "+zipName+"…":"Saving "+files.length+" PDFs…"); xaRender();
+    XA.msg=(files.length===1?"Saving "+files[0].name+"…":XA_MODE==="zip"?"Saving "+zipName+"…":"Saving "+files.length+" PDFs…"); xaRender();
     try{
-      if(XA_MODE==="pdfs"){
+      if(XA_MODE==="pdfs"||files.length===1){
         for(const f of files){ const h=await w._miuDeliverRaw(f.name,f.blob); if(h==="declined"){ how="declined"; break; } if(h!=="blocked")saved++; await new Promise(res=>setTimeout(res,250)); }
         if(how!=="declined")how="each-chosen";
       } else {
@@ -1666,10 +1680,11 @@ function stripInto(t,list,left){
   bar.appendChild(p);
   /* v1.119 — two or more documents open: Export all (review, then save every one) */
   const nDocs=list.filter(x=>x.has).length;
-  if(nDocs>=2){
+  /* v1.131 — Ced: "still have export all even if its just one file" */
+  if(nDocs>=1){
     const xa=d.createElement("button"); xa.type="button"; xa.className="mtab mxa";
     /* v1.122 — its own button after "+", the icon alone (Ced: "no need to add the export all words") */
-    xa.innerHTML='<i class="xai"></i>'; xa.title="Export all — review every redlined page in the "+nDocs+" open documents, then save them all";
+    xa.innerHTML='<i class="xai"></i>'; xa.title=nDocs===1?"Export — review every redlined page, then save":"Export all — review every redlined page in the "+nDocs+" open documents, then save them all";
     xa.setAttribute("aria-label","Export all");
     xa.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); if(XA.on)exportAllClose(); else exportAllOpen(); });
     bar.appendChild(xa);
@@ -1839,11 +1854,11 @@ function xaCardLeave(d,e){
     g.classList.add("miu-card","miu-ghost","show"); g.classList.remove("miu-back","miu-in");
     if(e.id==="dlg")g.classList.add("miu-dlg"); if(e.id==="miuSiteAsk")g.classList.add("miu-ask");
     g.style.setProperty("--i","0"); g.style.zIndex="2147483001"; g.style.pointerEvents="none";
-    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*20)+"deg"); g.classList.add("fly"); }
-    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||"";
+    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*14)+"deg"); g.classList.add("fly"); }
+    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||""; { const op=e.style.getPropertyValue("opacity"); g.style.removeProperty("opacity"); if(op)g.style.opacity=op; }
     d.body.appendChild(g); setTimeout(()=>g.remove(),420);
   }catch(_){}
-  e.__xaFly=0; e.style.translate=""; e.style.rotate="";
+  e.__xaFly=0; e.style.translate=""; e.style.rotate=""; e.style.removeProperty("opacity");
   e.classList.remove("miu-card","miu-back","miu-in","miu-dlg"); e.style.removeProperty("--i"); e.style.zIndex="";
   const x=e.querySelector(":scope > .miu-card-x, :scope > .dlg-box > .miu-card-x"); if(x)x.remove();
 }
@@ -1854,11 +1869,11 @@ function xaCardSwipe(d,e){
     if(ev.target.closest("button,input,select,textarea,a,label"))return;
     const x0=ev.clientX; let dx=0, on=false;
     const mv=m=>{ dx=m.clientX-x0; if(!on&&Math.abs(dx)>6){ on=true; e.classList.add("swiping"); try{ e.setPointerCapture(ev.pointerId); }catch(_){} }
-      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=(dx/28)+"deg"; } };
+      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=Math.max(-12,Math.min(12,dx/36))+"deg"; e.style.setProperty("opacity",String(Math.max(.35,1-Math.abs(dx)/520)),"important"); } };
     const up=()=>{ d.removeEventListener("pointermove",mv,true); d.removeEventListener("pointerup",up,true); d.removeEventListener("pointercancel",up,true);
       e.classList.remove("swiping");
       if(on&&Math.abs(dx)>90){ e.__xaFly=Math.sign(dx); xaCardDismiss(d,e); }
-      else { e.style.translate=""; e.style.rotate=""; } };
+      else { e.style.translate=""; e.style.rotate=""; e.style.removeProperty("opacity"); } };
     d.addEventListener("pointermove",mv,true); d.addEventListener("pointerup",up,true); d.addEventListener("pointercancel",up,true);
   });
 }
@@ -2381,6 +2396,8 @@ async function start(){
     open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active,
     /* v1.120 — the session's site / location / site ID, and the name a tab's export takes from them */
     nameFor:id=>{ try{ xaLearnNames(); return nameFor(id); }catch(e){ return null; } },
+    /* v1.131 — a tool that re-fits its ribbon asks for the two ribbons to be lined up again */
+    realign:(()=>{ let t=0; return ()=>{ clearTimeout(t); t=setTimeout(()=>{ try{ alignAll(); }catch(e){} },60); }; })(),
     forgetSession:async()=>{ try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); _sessStored.clear(); _sessSig=""; return true; }catch(e){ return false; } },
     naming:v=>{ if(v&&typeof v==="object")["site","loc","id"].forEach(k=>{ if(v[k]!=null)NAMING[k]=String(v[k]); }); return Object.assign({},NAMING); }};
   return true;

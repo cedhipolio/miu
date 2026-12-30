@@ -206,10 +206,11 @@ function stripInto(t,list,left){
   bar.appendChild(p);
   /* v1.119 — two or more documents open: Export all (review, then save every one) */
   const nDocs=list.filter(x=>x.has).length;
-  if(nDocs>=2){
+  /* v1.131 — Ced: "still have export all even if its just one file" */
+  if(nDocs>=1){
     const xa=d.createElement("button"); xa.type="button"; xa.className="mtab mxa";
     /* v1.122 — its own button after "+", the icon alone (Ced: "no need to add the export all words") */
-    xa.innerHTML='<i class="xai"></i>'; xa.title="Export all — review every redlined page in the "+nDocs+" open documents, then save them all";
+    xa.innerHTML='<i class="xai"></i>'; xa.title=nDocs===1?"Export — review every redlined page, then save":"Export all — review every redlined page in the "+nDocs+" open documents, then save them all";
     xa.setAttribute("aria-label","Export all");
     xa.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); if(XA.on)exportAllClose(); else exportAllOpen(); });
     bar.appendChild(xa);
@@ -379,11 +380,11 @@ function xaCardLeave(d,e){
     g.classList.add("miu-card","miu-ghost","show"); g.classList.remove("miu-back","miu-in");
     if(e.id==="dlg")g.classList.add("miu-dlg"); if(e.id==="miuSiteAsk")g.classList.add("miu-ask");
     g.style.setProperty("--i","0"); g.style.zIndex="2147483001"; g.style.pointerEvents="none";
-    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*20)+"deg"); g.classList.add("fly"); }
-    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||"";
+    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*14)+"deg"); g.classList.add("fly"); }
+    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||""; { const op=e.style.getPropertyValue("opacity"); g.style.removeProperty("opacity"); if(op)g.style.opacity=op; }
     d.body.appendChild(g); setTimeout(()=>g.remove(),420);
   }catch(_){}
-  e.__xaFly=0; e.style.translate=""; e.style.rotate="";
+  e.__xaFly=0; e.style.translate=""; e.style.rotate=""; e.style.removeProperty("opacity");
   e.classList.remove("miu-card","miu-back","miu-in","miu-dlg"); e.style.removeProperty("--i"); e.style.zIndex="";
   const x=e.querySelector(":scope > .miu-card-x, :scope > .dlg-box > .miu-card-x"); if(x)x.remove();
 }
@@ -394,11 +395,11 @@ function xaCardSwipe(d,e){
     if(ev.target.closest("button,input,select,textarea,a,label"))return;
     const x0=ev.clientX; let dx=0, on=false;
     const mv=m=>{ dx=m.clientX-x0; if(!on&&Math.abs(dx)>6){ on=true; e.classList.add("swiping"); try{ e.setPointerCapture(ev.pointerId); }catch(_){} }
-      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=(dx/28)+"deg"; } };
+      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=Math.max(-12,Math.min(12,dx/36))+"deg"; e.style.setProperty("opacity",String(Math.max(.35,1-Math.abs(dx)/520)),"important"); } };
     const up=()=>{ d.removeEventListener("pointermove",mv,true); d.removeEventListener("pointerup",up,true); d.removeEventListener("pointercancel",up,true);
       e.classList.remove("swiping");
       if(on&&Math.abs(dx)>90){ e.__xaFly=Math.sign(dx); xaCardDismiss(d,e); }
-      else { e.style.translate=""; e.style.rotate=""; } };
+      else { e.style.translate=""; e.style.rotate=""; e.style.removeProperty("opacity"); } };
     d.addEventListener("pointermove",mv,true); d.addEventListener("pointerup",up,true); d.addEventListener("pointercancel",up,true);
   });
 }
@@ -921,6 +922,8 @@ async function start(){
     open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active,
     /* v1.120 — the session's site / location / site ID, and the name a tab's export takes from them */
     nameFor:id=>{ try{ xaLearnNames(); return nameFor(id); }catch(e){ return null; } },
+    /* v1.131 — a tool that re-fits its ribbon asks for the two ribbons to be lined up again */
+    realign:(()=>{ let t=0; return ()=>{ clearTimeout(t); t=setTimeout(()=>{ try{ alignAll(); }catch(e){} },60); }; })(),
     forgetSession:async()=>{ try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); _sessStored.clear(); _sessSig=""; return true; }catch(e){ return false; } },
     naming:v=>{ if(v&&typeof v==="object")["site","loc","id"].forEach(k=>{ if(v[k]!=null)NAMING[k]=String(v[k]); }); return Object.assign({},NAMING); }};
   return true;
