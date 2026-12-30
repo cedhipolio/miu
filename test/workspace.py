@@ -6,7 +6,7 @@
 Real browser (Playwright/Chromium). Each case prints PASS/FAIL; the exit code is the number of failures.
 Without a fixture a 10-page synthetic PDF is written (needs reportlab).
 """
-import asyncio, os, sys, tempfile
+import asyncio, shutil, os, sys, tempfile
 
 from playwright.async_api import async_playwright
 
@@ -62,8 +62,9 @@ async def main():
         await pg.evaluate('MIU_WS.open("miu")'); await pg.wait_for_timeout(4500)
         m2 = await frame_of(pg, "t3"); await m2.set_input_files("#file", PDF); await pg.wait_for_timeout(1500)
         tabs = await pg.evaluate("MIU_WS.tabs()")
-        tones = await m.evaluate("""()=>[...document.querySelectorAll("#modeTabs .mtab[data-tool]")].map(t=>t.dataset.tool+":"+getComputedStyle(t).backgroundColor)""")
-        check("v86 Mark It Up and RFDS tabs wear different tones", len(set(x.split(":",1)[1] for x in tones)) >= 2, tones)
+        tones = await m.evaluate("""()=>[...document.querySelectorAll("#modeTabs .mtab[data-tool]:not(.on)")].map(t=>t.dataset.tool+":"+getComputedStyle(t.querySelector("i")).backgroundColor)""")
+        # v1.121 — on the band the tabs carry no fill of their own; the tool's tone is on its mark
+        check("v86/v1.121 Mark It Up and RFDS tabs wear different tones (on their marks)", len(set(x.split(":",1)[1] for x in tones)) >= 2, tones)
         check("three tabs, each with its own document", len(tabs) == 3 and all(t["name"] for t in tabs), tabs)
         await r.evaluate("1"); await pg.evaluate('MIU_WS.activate("t2")'); await pg.wait_for_timeout(800)
         await r.click("#homeBtn"); await pg.wait_for_timeout(400)
@@ -110,10 +111,13 @@ async def main():
         await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(800)
         await m.evaluate('(()=>{ setZoom(3); const id=addText(0,0.1,0.1,"x"); selectAnno(id); })()'); await pg.wait_for_timeout(1500)
         g = await m.evaluate("""()=>{ const R=e=>{const r=e.getBoundingClientRect(); return [r.left,r.top,r.right,r.bottom]};
-          const t=document.querySelector("#modeTabs .mtab"), l=document.getElementById("logBtn"), s=document.querySelector(".selbar:not([hidden])");
-          return {t:R(t), l:R(l), s:s&&s.offsetParent!==null?R(s):null} }""")
+          const t=document.querySelector("#modeTabs .mtab"), l=document.getElementById("rail"), s=document.querySelector(".selbar:not([hidden])"), b=document.getElementById("modeTabs");
+          return {t:R(t), l:R(l), b:R(b), s:s&&s.offsetParent!==null?R(s):null} }""")
         mid = lambda r: (r[1] + r[3]) / 2
-        check("v87 tabs are on the log pill's line", abs(mid(g["t"]) - mid(g["l"])) < 1, g)
+        # v1.120 — the strip is a band on the page list's bottom line (the log lives in the list now)
+        lg = await m.evaluate("(()=>{ const r=document.getElementById('logBtn').getBoundingClientRect(); return [r.left,r.top,r.right,r.bottom,innerHeight]; })()")
+        check("v87/v1.121 the tab band runs along the very foot, and the log sits inside the page list",
+              abs(g["b"][3] - lg[4]) < 1.5 and lg[0] >= g["l"][0] and lg[2] <= g["l"][2] and lg[3] <= g["l"][3] + 0.5 and lg[1] >= g["l"][1], (g, lg))
         sb = g["s"]; tb = g["t"]
         check("v87 the selection bar does not cover the tabs",
               sb is None or sb[3] <= tb[1] or sb[1] >= tb[3] or sb[2] <= tb[0] or sb[0] >= tb[2], g)
@@ -953,7 +957,377 @@ async def main():
         check("no page errors (v1.117)", not errs, errs)
         await b.close()
 
-        # ---- falls back to a single Mark It Up if frames cannot be reached ----
+        # ---- v1.118 — redlines move between tabs (copy/paste and drag onto a tab); RFDS as-built summary in one line ----
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PLV); await pg.wait_for_timeout(2500)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(800)
+        await m.evaluate("""()=>{ addText(0,.30,.12,"XFER ONE"); const t=S.annos[S.annos.length-1]; t.font="timesbold"; t.uline=true;
+            addText(0,.30,.16,"XFER BOX"); S.annos[S.annos.length-1].shape="rect";
+            const l={id:seq++,page:0,x1:.3,y1:.22,x2:.5,y2:.22}; S.lines.push(l);
+            window._xa=S.annos.slice(-2).map(a=>a.id); window._xl=l.id; layoutAnnos(); drawAllLines(); }""")
+        await pg.wait_for_timeout(800); await pg.keyboard.press("Escape")
+        await m.evaluate('()=>{ selectAnno(null); clearMulti(); _xa.forEach(i=>S.selMulti.add(i)); S.selMultiL.add(_xl); paintMulti(); copySelectedAnnos(false); }')
+        await pg.evaluate(f'MIU_WS.activate("{rt}")'); await pg.wait_for_timeout(900)
+        fr = await (await r.frame_element()).bounding_box()
+        pt = await r.evaluate('(()=>{ const q=document.querySelector(".page").getBoundingClientRect(); return [q.left+q.width*.5, Math.min(q.top+q.height*.5, innerHeight-150)]; })()')
+        await pg.mouse.move(fr["x"]+pt[0], fr["y"]+pt[1])
+        n0 = await r.evaluate("S.annos.length"), await r.evaluate("S.lines.length")
+        await pg.keyboard.press("Control+v"); await pg.wait_for_timeout(600)
+        got = await r.evaluate("[S.annos.length, S.lines.length, (a=>[a.text,a.ffam,!!a.bold,!!a.uline])(S.annos[S.annos.length-1])]")
+        check("v1.118 Mark It Up → RFDS: Ctrl+V in the other tab brings the text (font, bold, underline) and the line; the box stays behind",
+              got == [n0[0]+1, n0[1]+1, ["XFER ONE", "times", True, True]], (n0, got))
+        await r.evaluate('()=>{ const a=S.annos[S.annos.length-1]; selectAnno(a.id); copySelectedAnnos(false); }')
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(900)
+        fm = await (await m.frame_element()).bounding_box()
+        pt = await m.evaluate('(()=>{ const q=document.querySelector(".page").getBoundingClientRect(); return [q.left+q.width*.6, Math.max(q.top+40, 200)]; })()')
+        await pg.mouse.move(fm["x"]+pt[0], fm["y"]+pt[1]); k0 = await m.evaluate("S.annos.length")
+        await pg.keyboard.press("Control+v"); await pg.wait_for_timeout(600)
+        got = await m.evaluate("[S.annos.length, (a=>[a.text,a.font,a.col,!!a.uline])(S.annos[S.annos.length-1])]")
+        check("v1.118 RFDS → Mark It Up: Ctrl+V brings the redline in its own face and red", got == [k0+1, ["XFER ONE", "timesbold", "#fa3237", True]], got)
+        await m.evaluate('()=>{ selectAnno(_xa[0]); copySelectedAnnos(true); }')
+        await pg.evaluate(f'MIU_WS.activate("{rt}")'); await pg.wait_for_timeout(900)
+        await pg.mouse.move(fr["x"]+pt[0], fr["y"]+300); await pg.keyboard.press("Control+v"); await pg.wait_for_timeout(600)
+        gone = await m.evaluate("!S.annos.some(a=>a.id===_xa[0])")
+        check("v1.118 a Mark It Up cut pasted in another tab moves the mark", gone and await r.evaluate('S.annos[S.annos.length-1].text') == "XFER ONE", gone)
+        async def drag_to_tab(f, grab, tab):
+            fe = await (await f.frame_element()).bounding_box()
+            a = await f.evaluate(grab)
+            t = await f.evaluate('(id)=>{ const q=document.querySelector("#modeTabs .mtab[data-tab=\\""+id+"\\"]").getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; }', tab)
+            await pg.mouse.move(fe["x"]+a[0], fe["y"]+a[1]); await pg.mouse.down()
+            await pg.mouse.move(fe["x"]+a[0]+20, fe["y"]+a[1]+20, steps=4); await pg.mouse.move(fe["x"]+t[0], fe["y"]+t[1], steps=12); await pg.wait_for_timeout(150)
+            tip = await f.evaluate('(document.getElementById("miuXferTip")||{}).textContent||""')
+            await pg.mouse.up(); await pg.wait_for_timeout(900)
+            return tip
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(800)
+        await m.evaluate('()=>{ addText(0,.30,.12,"DRAG ONE"); addText(0,.30,.16,"DRAG TWO"); window._dg=S.annos.slice(-2).map(a=>a.id); layoutAnnos(); }')
+        await pg.wait_for_timeout(800); await pg.keyboard.press("Escape")
+        await m.evaluate('()=>{ selectAnno(null); _dg.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(300)
+        pre = await m.evaluate('JSON.stringify([S.annos.filter(a=>_dg.includes(a.id)).map(a=>[a.nx,a.ny]), S.history.length])')
+        r0 = await r.evaluate("S.annos.length")
+        tip = await drag_to_tab(m, '(()=>{ const q=document.querySelector(\'.anno[data-id="\'+_dg[0]+\'"]\').getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; })()', rt)
+        post = await m.evaluate('JSON.stringify([S.annos.filter(a=>_dg.includes(a.id)).map(a=>[a.nx,a.ny]), S.history.length])')
+        rg = await r.evaluate('S.annos.slice(-2).map(a=>[a.text,a.page,+a.nx.toFixed(3),+a.ny.toFixed(3),(a.nw||0)>0])')
+        check("v1.118 dragging a selection onto another tab copies it to the same page and place there; the source is untouched",
+              tip.startswith("Copy 2 redlines to") and pre == post and await pg.evaluate("MIU_WS.active()") == rt and await r.evaluate("S.annos.length") == r0+2
+              and rg[0] == ["DRAG ONE", 0, 0.3, 0.12, True] and rg[1][0] == "DRAG TWO", (tip, pre, post, rg))
+        await r.evaluate('()=>{ clearMulti(); addText(0,.5,.55,"BACK ONE"); addText(0,.5,.60,"BACK TWO"); window._bk=S.annos.slice(-2).map(a=>a.id); layoutAnnos(); }')
+        await pg.wait_for_timeout(900); await pg.keyboard.press("Escape")
+        await r.evaluate('()=>{ selectAnno(null); _bk.forEach(i=>S.selMulti.add(i)); paintMulti(); }'); await pg.wait_for_timeout(300)
+        k0 = await m.evaluate("S.annos.length")
+        tip = await drag_to_tab(r, '(()=>{ const q=document.querySelector(".miu-gframe").getBoundingClientRect(); return [q.x+q.width*.5,q.y+q.height*.5]; })()', "t1")
+        mg = await m.evaluate('S.annos.slice(-2).map(a=>[a.text,a.page,+a.nx.toFixed(3),+a.ny.toFixed(3)])')
+        check("v1.118 and from RFDS onto a Mark It Up tab", await pg.evaluate("MIU_WS.active()") == "t1" and await m.evaluate("S.annos.length") == k0+2 and mg[0] == ["BACK ONE", 0, 0.5, 0.55]
+              and await r.evaluate('JSON.stringify(_bk.map(i=>{ const a=S.annos.find(z=>z.id===i); return [a.nx,a.ny]; }))') == "[[0.5,0.55],[0.5,0.6]]", (tip, mg))
+        # the as-built side of the RFDS summary is one plain line
+        await r.set_input_files("#file", ANT); await pg.wait_for_timeout(2500)
+        await r.evaluate("""async()=>{ S.analysis=null; await analyzeRFDS(); const R=S.analysis.antennaPosition;
+            R[1].radCenterDesign="290"; R[1].radCenterAsBuilt="290"; R[2].azimuthAsBuilt="250"; addText(0,.9,.9,"x"); }""")
+        rep = await r.evaluate("buildRedlineReport()")
+        ab = [x for x in rep if "as-built" in x]
+        check("v1.118 RFDS summary: the as-built side is one line, the design correction keeps its values",
+              ab == ["Actual as-built values in every position on Antenna Position"] and any(x.startswith("Actual rad center in") and "290" in x for x in rep), rep)
+        check("no page errors (v1.118)", not errs, errs)
+        await b.close()
+
+        # ---- v1.119 — Export all: review every redlined page of every open document, then save them all ----
+        b, pg, errs = await fresh(p)
+        got_dl = []; got_dl_obj = []; pg.on("download", lambda d: (got_dl.append(d.suggested_filename), got_dl_obj.append(d)))
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        one = await m.evaluate('!!document.querySelector("#modeTabs .mxa")')
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PLV); await pg.wait_for_timeout(2500)
+        await m.evaluate("""()=>{ addText(0,.3,.3,"A"); addText(2,.3,.3,"B"); addText(1,.8,.05,"STAMP");
+            const s=S.annos[S.annos.length-1]; s.copRole="status"; s.group=999; layoutAnnos(); }""")
+        await r.evaluate('()=>{ addText(1,.4,.4,"R1"); layoutAnnos(); }')
+        await pg.wait_for_timeout(1500)
+        two = await r.evaluate('!!document.querySelector("#modeTabs .mxa")')
+        check("v1.119 the strip offers Export all once two documents are open", (one, two) == (False, True), (one, two))
+        await r.evaluate('()=>document.querySelector("#modeTabs .mxa").click()'); await pg.wait_for_timeout(1200)
+        async def xs():
+            a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+            return a, await f.evaluate("""(()=>{ const p=document.getElementById("miuXa"); if(!p)return null;
+                return [[...p.querySelectorAll(".xa-tab")].map(b=>b.firstChild.textContent+":"+b.querySelector(".n").textContent),
+                        [...document.querySelectorAll(".page.miu-xa-cur")].map(x=>+x.dataset.idx),
+                        (p.querySelector(".xa-check")||{}).textContent||"", !!p.querySelector(".xa-prev,.xa-next"),
+                        p.querySelector(".xa-msg").textContent]; })()""")
+        async def click_in_panel(sel):
+            a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+            await f.evaluate('(s)=>document.querySelector("#miuXa "+s).click()', sel); await pg.wait_for_timeout(900)
+            return await xs()
+        s0 = await xs()
+        check("v1.119 the review opens on the RFDS first, with a tab per open document (named by kind, else by file) and its count of redlined pages (the stamp-only page is not one)",
+              s0[0] == rt and s0[1][0][0] == "RFDS:0/1" and s0[1][0][1].endswith(":0/2") and len(s0[1][0]) == 2 and s0[1][1] == [1], s0)
+        check("v1.120 no arrows: a page is checked with \"✓ Page looks good\"", s0[1][2].strip() == "✓ Page looks good" and s0[1][3] is False, s0)
+        c1 = await click_in_panel(".xa-check")
+        c2 = await click_in_panel(".xa-check")
+        check("v1.120 checking a page moves on to the next unchecked one, into the next document, and the tab takes its ✓",
+              c1[0] == "t1" and c1[1][1] == [0] and c1[1][0][0] == "RFDS:✓ 1/1" and c2[1][1] == [2], (c1, c2))
+        c3 = await click_in_panel(".xa-check")
+        check("v1.120 when every page is checked the review says so", "Every redlined page is checked" in c3[1][4] and c3[1][0][1].endswith(":✓ 2/2"), c3)
+        c4 = await click_in_panel('.xa-pg[data-k="1"]')
+        c5 = await click_in_panel(".xa-un")
+        check("v1.120 a page chip goes back to a page, and Undo takes its check off", c4[1][1] == [0] and "Checked" in c4[1][2] and c5[1][0][1].endswith(":1/2"), (c4, c5))
+        await pg.keyboard.press("Enter"); await pg.wait_for_timeout(900)
+        s1 = await xs()
+        check("v1.120 Enter checks the page", s1[1][0][1].endswith(":✓ 2/2"), s1)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-save").click()')
+        for _ in range(40):
+            await pg.wait_for_timeout(500)
+            if len(got_dl) >= 1 and (await xs())[1] is None: break
+        zn = []
+        if got_dl_obj:
+            zp = os.path.join(TMP, "exportall.zip"); await got_dl_obj[0].save_as(zp)
+            import zipfile; zf = zipfile.ZipFile(zp); zn = [i.filename for i in zf.infolist()] if zf.testzip() is None else ["BAD ZIP"]
+        check("v1.119/v1.120 Save all puts every open document in one zip and closes the review",
+              len(got_dl) == 1 and got_dl[0].endswith(".zip") and len(zn) == 2 and any("RFDS" in x for x in zn) and any("ten" in x for x in zn) and (await xs())[1] is None, (got_dl, zn))
+        check("no page errors (v1.119)", not errs, errs)
+        await b.close()
+
+        # ---- v1.120 — RFDS grids (typed types, Sec-Pos from antennas, copies, sectors); the strip as a band; the log in the rail ----
+        NAMED = os.path.join(TMP, "KSL05195 - ISABELLA MO - 14563592 - AE202 Redlined Final Construction Drawings.pdf")
+        shutil.copyfile(PDF, NAMED)
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", NAMED); await pg.wait_for_timeout(2500)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", PLV); await pg.wait_for_timeout(2500)
+        await r.evaluate("""async()=>{ S.analysis=null; await analyzeRFDS(); const A=S.analysis;
+          const cols=["Sec-Pos","Equipment Type","Vendor","Model","Linked Cells","Technology","RRH Position","Cascaded From/Cpri Info","Common Name","Status"];
+          const mk=(sp,ty,mo)=>{ const c={"Sec-Pos":sp,"Equipment Type":ty,"Vendor":"CCI","Model":mo,"Linked Cells":"KSL_7A_1","Technology":"LTE","RRH Position":"1","Cascaded From/Cpri Info":"-/-","Common Name":"RRH-1","Status":"EXISTING"};
+             return {cells:Object.assign({},c),_orig:Object.assign({},c),page:1,struck:false}; };
+          A.rfInventory={columns:cols,rows:[mk("A-1","ANTENNA","TPA65R-BU8DA-K"),mk("A-1","RRH","4490")]};
+          const ds=(sec)=>({page:0,sector:sec,origSector:sec,type:"ANTENNA",origType:"ANTENNA",model:"TPA65R",origModel:"TPA65R",before:1,after:1,origBefore:1,origAfter:1,printed:{existing:1,removals:0,additions:0,final:1},struck:false});
+          A.designSummary=[ds("A"),ds("B")];
+          openAnalyze(); _azTab="rfInventory"; renderAnalyze(); }""")
+        await pg.wait_for_timeout(600)
+        g = await r.evaluate("""(()=>{ const t=document.querySelector("#analyzeModal table.az"); const ths=[...t.querySelectorAll("thead th")].map(x=>x.textContent); const tr=t.querySelector("tbody tr");
+              const ss=tr.children[ths.indexOf("Sec-Pos")].querySelector("select"), ts=tr.children[ths.indexOf("Equipment Type")].querySelector("select");
+              return [ss&&[...ss.options].map(o=>o.value), ts&&ts.options[ts.options.length-1].textContent]; })()""")
+        check("v1.120 RF Inventory Sec-Pos is a list of the Antenna Position positions (or your own); Equipment Type takes a written value",
+              g == [["A-1", "B-1", "C-1", "__miu_type__"], "✎ Type a value…"], g)
+        await r.evaluate("""(()=>{ const t=document.querySelector("#analyzeModal table.az"); const ths=[...t.querySelectorAll("thead th")].map(x=>x.textContent);
+              const ss=t.querySelectorAll("tbody tr")[1].children[ths.indexOf("Sec-Pos")].querySelector("select"); ss.value="B-1"; ss.dispatchEvent(new Event("change",{bubbles:true})); })()""")
+        moved = await r.evaluate('S.analysis.rfInventory.rows[1].cells["Sec-Pos"]')
+        await r.evaluate('()=>{ _azTab="rfInventory"; renderAnalyze(); }'); await pg.wait_for_timeout(300)
+        await r.evaluate("""(()=>{ const t=document.querySelector("#analyzeModal table.az"); const ths=[...t.querySelectorAll("thead th")].map(x=>x.textContent);
+              const ts=t.querySelector("tbody tr").children[ths.indexOf("Equipment Type")].querySelector("select"); ts.focus(); ts.value="__miu_type__"; ts.dispatchEvent(new Event("change",{bubbles:true})); })()""")
+        await pg.wait_for_timeout(200); await pg.keyboard.press("Control+a"); await pg.keyboard.type("MICROWAVE DISH"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)
+        typed = await r.evaluate('S.analysis.rfInventory.rows.some(x=>x.cells["Equipment Type"]==="MICROWAVE DISH")')
+        check("v1.120 picking a position writes it to the row, and a typed equipment type is kept", moved == "B-1" and typed, (moved, typed))
+        await r.evaluate("""()=>{ _azTab="rfInventory"; renderAnalyze(); document.querySelector('#analyzeModal table.az tbody tr button[title="Duplicate this row"]').click(); }"""); await pg.wait_for_timeout(300)
+        dup = await r.evaluate('S.analysis.rfInventory.rows.find(x=>x.inserted).cells')
+        check("v1.120 a duplicated RF row leaves Linked Cells, Technology, RRH Position, Cascaded and Common Name behind",
+              [dup[k] for k in ["Linked Cells","Technology","RRH Position","Cascaded From/Cpri Info","Common Name"]] == [""]*5 and dup["Model"] == "TPA65R-BU8DA-K" and dup["Vendor"] == "CCI", dup)
+        await r.evaluate('()=>{ _azTab="designSummary"; _dsSub="sec:A"; renderAnalyze(); }'); await pg.wait_for_timeout(300)
+        await r.evaluate("""(()=>{ const s=document.querySelector("#analyzeModal table.az tbody tr select.az-sec"); s.value="C"; s.dispatchEvent(new Event("change",{bubbles:true})); })()""")
+        await pg.wait_for_timeout(300)
+        stay = await r.evaluate('[_dsSub, document.querySelectorAll("#analyzeModal table.az tbody tr").length, document.querySelector("#analyzeModal table.az tbody tr select.az-sec").value, S.analysis.designSummary[0].sector]')
+        check("v1.120 a Design Summary row given another sector stays on its own sector tab, showing the new sector", stay == ["sec:A", 1, "C", "C"], stay)
+        await r.evaluate("""(()=>{ const s=document.querySelector("#analyzeModal table.az tbody tr select.az-sec"); s.value="__multi__"; s.dispatchEvent(new Event("change",{bubbles:true})); })()""")
+        await pg.wait_for_timeout(300)
+        await r.evaluate("""()=>{ const b=document.querySelector(".miu-secpick"); b.querySelectorAll("input").forEach(i=>i.checked=(i.value==="A"||i.value==="B")); b.querySelector('[data-k="ok"]').click(); }""")
+        await pg.wait_for_timeout(300)
+        mul = await r.evaluate('[S.analysis.designSummary[0].sector, !!S.analysis.designSummary[0]._secTyped, (s=>s.options[s.selectedIndex].textContent)(document.querySelector("#analyzeModal table.az tbody tr select.az-sec")), document.querySelectorAll("#analyzeModal table.az tbody tr").length]')
+        check("v1.120 'Multiple sectors…' asks which sectors and writes them as one value, still on the same tab", mul == ["A | B", True, "Multiple — A | B", 1], mul)
+        mv = await r.evaluate("""(()=>{ const A=S.analysis, T=A.rfInventory, c=T.columns, row=T.rows.find(x=>!x.inserted&&x.cells["Sec-Pos"]==="B-1");
+              const d=A.designSummary[1]; d.sector="C";
+              const before=[_miuRfHome(row,c), Object.keys(bySector(A.designSummary)).filter(k=>bySector(A.designSummary)[k].includes(d))[0]];
+              applyAnalysis("add",null);
+              const after=[_miuRfHome(row,c), Object.keys(bySector(A.designSummary)).filter(k=>bySector(A.designSummary)[k].includes(d))[0]];
+              return [before, after]; })()""")
+        check("v1.121 a row given another sector stays on its tab while editing and moves to that sector's tab once applied (RF Inventory and Design Summary)",
+              mv == [["A", "B"], ["B", "C"]], mv)
+        await r.evaluate("closeAnalyze()"); await pg.wait_for_timeout(800)
+        band = await r.evaluate("""(()=>{ const b=document.getElementById("modeTabs"), on=b.querySelector(".mtab.on"), off=b.querySelector(".mtab:not(.on):not(.mplus):not(.mxa)");
+              const cs=getComputedStyle(b), oc=getComputedStyle(on);
+              const rl=document.getElementById("rail").getBoundingClientRect(), lg=document.getElementById("logBtn").getBoundingClientRect(), br=b.getBoundingClientRect();
+              const xi=b.querySelector(".mxa .xai"), mi=b.querySelector('.mtab[data-tool="miu"] i');
+              return [b.classList.contains("band"), decodeURIComponent(cs.backgroundImage.split('"),')[0]).indexOf('fill-rule="evenodd"')>=0 && decodeURIComponent(cs.backgroundImage.split('"),')[0]).split("Z").length>2,
+                      cs.backgroundImage.indexOf("linear-gradient")>=0 && oc.backgroundColor==="rgba(0, 0, 0, 0)" && oc.textShadow.indexOf("rgb")>=0, (off?oc.color===getComputedStyle(off).color:true), off?getComputedStyle(off).backgroundColor:null,
+                      lg.left>=rl.left&&lg.right<=rl.right&&lg.bottom<=rl.bottom&&lg.top>=rl.top, Math.round(br.left), Math.round(innerWidth-br.right), getComputedStyle(document.getElementById("logBtn")).fontSize,
+                      !!xi, xi?(getComputedStyle(xi).maskImage||getComputedStyle(xi).webkitMaskImage||"").indexOf("fill-opacity")>=0:false,
+                      Math.round(innerHeight-br.bottom), Math.round(parseFloat(cs.paddingLeft)-rl.right), mi?[getComputedStyle(mi).backgroundColor!=="rgba(0, 0, 0, 0)"&&getComputedStyle(mi).backgroundColor!==cs.backgroundColor, mi.getBoundingClientRect().height]:null,
+                      !!document.getElementById("miuRailFade")]; })()""")
+        check("v1.121/v1.123 the band spans the whole foot; the selected tab is cut out of it (no fill), its name in the tabs' ink over a fade behind",
+              band[0] and band[1] and band[2] and band[3] is True and band[4] in ("rgba(0, 0, 0, 0)", "transparent") and band[6] == 0 and band[7] == 0 and band[11] == 0, band)
+        check("v1.121 the log is a single icon at the foot of the page list, the list fading out behind it",
+              band[5] and band[8] == "0px" and band[14], band)
+        check("v1.121 the Mark It Up mark on a tab is drawn in a visible colour, tall enough to read", band[13] is not None and band[13][0] and band[13][1] >= 17, band)
+        check("v1.120 Export all wears the export tick, stacked, the ticks behind fainter", band[9] and band[10], band)
+        nm = await pg.evaluate(f'[JSON.stringify(MIU_WS.naming()), MIU_WS.nameFor("t1"), MIU_WS.nameFor("{rt}")]')
+        check("v1.120 a file already named SITE - LOCATION - SITE ID - … fills the session's names, and every file of the site takes that prefix",
+              nm == ['{"site":"KSL05195","loc":"ISABELLA MO","id":"14563592"}', "KSL05195 - ISABELLA MO - 14563592 - AE202 Redlined Final Construction Drawings",
+                     "KSL05195 - ISABELLA MO - 14563592 - PM201 Redlined RFDS"], nm)
+        await r.evaluate('()=>{ addText(0,.5,.5,"Z"); layoutAnnos(); }'); await m.evaluate('()=>{ addText(0,.5,.5,"Z"); layoutAnnos(); }'); await pg.wait_for_timeout(1200)
+        await r.evaluate('()=>document.querySelector("#modeTabs .mxa").click()'); await pg.wait_for_timeout(1200)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        await pg.mouse.move(300, 300); await pg.wait_for_timeout(400)
+        pn = await f.evaluate("""(()=>{ const p=document.getElementById("miuXa"), r=p.getBoundingClientRect();
+              return [Math.round(innerWidth-r.right), r.width<=344, getComputedStyle(p).opacity, [...p.querySelectorAll("input[data-n]")].map(i=>i.value)]; })()""")
+        check("v1.120 the review sits compact on the right, faded while the pointer is elsewhere, with the site's names filled in",
+              pn == [16, True, "0.5", ["KSL05195", "ISABELLA MO", "14563592"]], pn)
+        await f.evaluate("""()=>document.querySelector('#miuXa [data-mode="pdfs"]').click()"""); await pg.wait_for_timeout(300)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        md = await f.evaluate('[document.querySelector("#miuXa .xa-save").textContent, document.querySelector(\'#miuXa [data-mode="pdfs"]\').classList.contains("on")]')
+        await f.evaluate("""()=>document.querySelector('#miuXa [data-mode="zip"]').click()"""); await pg.wait_for_timeout(300)
+        check("v1.121 Export all saves as one zip or as separate PDFs, your choice", md == ["Save all 2 PDFs", True], md)
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-x").click()'); await pg.wait_for_timeout(300)
+        bn = await r.evaluate("""[[...document.querySelectorAll(".db-site input")].map(i=>i.id+(i.id==="s_site"?"":"="+i.value)), (document.getElementById("detectFname")||{}).textContent]""")
+        check("v1.121 each tool's own banner carries the namer (site, location, site ID) and shows the name the file will take",
+              bn == [["s_site", "miu_nm_loc=ISABELLA MO", "miu_nm_id=14563592"], "Export name: KSL05195 - ISABELLA MO - 14563592 - PM201 Redlined RFDS.pdf"], bn)
+        await r.evaluate("""()=>{ const i=document.getElementById("miu_nm_id"); i.value="99999999"; i.dispatchEvent(new Event("input",{bubbles:true})); }"""); await pg.wait_for_timeout(1600)
+        bn2 = await m.evaluate('[(document.getElementById("miu_nm_id")||{}).value, (document.getElementById("detectFname")||{}).textContent]')
+        check("v1.121 a name typed in one tab's banner reaches every tab", bn2 == ["99999999", "Export name: KSL05195 - ISABELLA MO - 99999999 - AE202 Redlined Final Construction Drawings.pdf"], bn2)
+        check("no page errors (v1.120)", not errs, errs)
+        await b.close()
+
+        # ---- v1.122 — centred tabs, icon-only Export all, red ×, lifted corner logo, log above its fade, folder switch;
+        #      the review follows the theme and can be dragged; an RFDS gives site, location and FA code ----
+        SITEPDF = os.path.join(TMP, "site details RFDS.pdf"); c = _cv2.Canvas(SITEPDF, pagesize=(792, 612))
+        c.setFont("Helvetica-Bold", 14); c.drawString(40, 570, "RFDS Details"); c.setFont("Helvetica", 9)
+        for x, lbl, val in [(40, "Site ID", "SIKS001316"), (160, "USID", "136147"), (280, "FA Code", "12569631"), (400, "ATOLL Site Name", "KSL05447"), (540, "Location Name", "CCT_OLPE")]:
+            c.drawString(x, 360, lbl); c.drawString(x, 340, val)
+        c.showPage(); c.save()
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", PDF); await pg.wait_for_timeout(2500)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        rt = [x for x in await pg.evaluate("MIU_WS.tabs()") if x["tool"] == "rfds"][-1]["id"]
+        r = await frame_of(pg, rt); await r.set_input_files("#file", SITEPDF); await pg.wait_for_timeout(3000)
+        await m.evaluate('()=>{ addText(0,.3,.3,"A"); layoutAnnos(); }'); await r.evaluate('()=>{ addText(0,.5,.8,"R"); layoutAnnos(); }'); await pg.wait_for_timeout(1500)
+        si = await r.evaluate("JSON.stringify(_miuReview.siteInfo())")
+        nmg = await pg.evaluate("JSON.stringify(MIU_WS.naming())")
+        check("v1.122 an RFDS gives its site name, location name and FA code, and they fill the session's names",
+              si == '{"site":"KSL05447","loc":"CCT_OLPE","fa":"12569631"}' and nmg == '{"site":"KSL05447","loc":"CCT_OLPE","id":"12569631"}', (si, nmg))
+        lbl = await r.evaluate('[...document.querySelectorAll(".db-site .miu-nm label")].map(l=>l.textContent)')
+        check("v1.122 the third name is the FA code", lbl == ["LOCATION", "FA CODE"], lbl)
+        st = await r.evaluate("""(()=>{ const b=document.getElementById("modeTabs"), kids=[...b.children], br=b.getBoundingClientRect();
+              const f=kids[0].getBoundingClientRect(), l=kids[kids.length-1].getBoundingClientRect(), xa=b.querySelector(".mxa");
+              const mk=document.getElementById("markR"), lg=document.getElementById("logBtn"), fd=document.getElementById("miuRailFade");
+              const dt=[...b.querySelectorAll(".mtab[data-tab]")].map(x=>x.getBoundingClientRect());
+              return [Math.round((dt[0].left+dt[dt.length-1].right)/2-(br.left+br.right)/2), kids[kids.length-1]===xa, xa.textContent.trim(), !!xa.querySelector(".xai"), xa.previousElementSibling.classList.contains("mplus"),
+                      mk?Math.round(innerHeight-mk.getBoundingClientRect().bottom):null, +getComputedStyle(lg).zIndex > (fd?+getComputedStyle(fd).zIndex:0)]; })()""")
+        check("v1.122 the tabs sit in the middle of the band; Export all is its own icon button after +",
+              abs(st[0]) <= 2 and st[1] and st[2] == "" and st[3] and st[4], st)
+        check("v1.122 the back-to-top mark clears the band, and the log icon sits above the page list's fade", st[5] is not None and st[5] >= 48 and st[6], st)
+        fe = await (await r.frame_element()).bounding_box()
+        xp = await r.evaluate('(()=>{ const q=document.querySelector("#modeTabs .mtab.on .mx").getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2,q.width,q.height]; })()')
+        await pg.mouse.move(fe["x"]+xp[0], fe["y"]+xp[1]); await pg.wait_for_timeout(300)
+        xh = await r.evaluate('[getComputedStyle(document.querySelector("#modeTabs .mtab.on .mx")).backgroundColor, getComputedStyle(document.querySelector("#modeTabs .mtab.on .mx"),"::before").maskImage.indexOf("svg")>=0]')
+        check("v1.122 a tab's × is a drawn, centred cross that turns red under the pointer", xh == ["rgb(229, 72, 77)", True] and xp[2] == xp[3], (xh, xp))
+        await pg.mouse.move(600, 300)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(90)
+        an = [await pg.evaluate('getComputedStyle(document.querySelector(\'#wsHost iframe[data-tab="t1"]\')).animationName'),
+              await m.evaluate('getComputedStyle(document.getElementById("pages")).animationName'),
+              await m.evaluate('document.getElementById("modeTabs").classList.contains("sliding")')]
+        check("v1.123 switching tabs: only the pages open like a folder (the interface stays still), and the band's cut-out slides to the tab",
+              an == ["none", "wsFolderOpen", True], an)
+        await pg.wait_for_timeout(800)
+        await m.evaluate('()=>document.querySelector("#modeTabs .mxa").click()'); await pg.wait_for_timeout(1200)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        bg0 = await f.evaluate('getComputedStyle(document.getElementById("miuXa")).backgroundColor')
+        light = await f.evaluate('document.documentElement.classList.contains("light")')
+        await f.evaluate('()=>applyTheme(%s)' % ('"dark"' if light else '"light"')); await pg.wait_for_timeout(700)
+        bg1 = await f.evaluate('getComputedStyle(document.getElementById("miuXa")).backgroundColor')
+        await f.evaluate('()=>applyTheme(%s)' % ('"light"' if light else '"dark"')); await pg.wait_for_timeout(500)
+        check("v1.122 the Export all review changes with the theme and day / night", bg0 != bg1, (bg0, bg1))
+        fa = await (await f.frame_element()).bounding_box()
+        hd = await f.evaluate('(()=>{ const q=document.querySelector("#miuXa .xa-hd b").getBoundingClientRect(); return [q.x+q.width/2,q.y+q.height/2]; })()')
+        r0 = await f.evaluate('(()=>{ const q=document.getElementById("miuXa").getBoundingClientRect(); return [Math.round(q.left),Math.round(q.top)]; })()')
+        await pg.mouse.move(fa["x"]+hd[0], fa["y"]+hd[1]); await pg.mouse.down(); await pg.mouse.move(fa["x"]+hd[0]-300, fa["y"]+hd[1]-200, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(300)
+        r1 = await f.evaluate('(()=>{ const q=document.getElementById("miuXa").getBoundingClientRect(); return [Math.round(q.left),Math.round(q.top), getComputedStyle(document.getElementById("miuXa")).resize]; })()')
+        check("v1.122 the Export all review can be dragged by its header, and resized", abs((r0[0]-r1[0])-300) <= 3 and abs((r0[1]-r1[1])-200) <= 3 and r1[2] == "both", (r0, r1))
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-pg[data-k]").click()'); await pg.wait_for_timeout(800)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-check").click()'); await pg.wait_for_timeout(800)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-x").click()'); await pg.wait_for_timeout(300)
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(900)
+        await m.evaluate('()=>document.querySelector("#modeTabs .mxa").click()'); await pg.wait_for_timeout(1200)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        kept = await f.evaluate('[...document.querySelectorAll("#miuXa .xa-pg")].map(b=>b.className.replace("xa-pg","").replace("cur","").trim())')
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-x").click()'); await pg.wait_for_timeout(300)
+        await m.evaluate('()=>{ addText(0,.6,.6,"EDIT"); layoutAnnos(); }'); await pg.wait_for_timeout(600)
+        await m.evaluate('()=>document.querySelector("#modeTabs .mxa").click()'); await pg.wait_for_timeout(1200)
+        a = await pg.evaluate("MIU_WS.active()"); f = await frame_of(pg, a)
+        ed = await f.evaluate('[...document.querySelectorAll("#miuXa .xa-pg")].map(b=>b.className.replace("xa-pg","").replace("cur","").trim())')
+        check("v1.122 a checked page stays checked in the next review, and turns orange once it is edited", kept == ["ok"] and ed == ["edited"], (kept, ed))
+        await f.evaluate('()=>document.querySelector("#miuXa .xa-x").click()')
+        cr = []
+        for mode in ["dark", "light"]:
+            await m.evaluate('(x)=>applyTheme(x)', mode); await pg.wait_for_timeout(150)
+            c1 = await m.evaluate('[document.getElementById("modeTabs").style.getPropertyValue("--band"), getComputedStyle(document.getElementById("rail")).backgroundColor.replace(/ /g,"")]')
+            await pg.wait_for_timeout(350)   # the name's own colour eases in at the UI's rate
+            cr.append(c1 + await m.evaluate('[getComputedStyle(document.querySelector("#modeTabs .mtab.on")).textShadow.slice(0,160), getComputedStyle(document.querySelector("#modeTabs .mtab.on")).color]'))
+        check("v1.123/v1.126 the band follows a theme change at once (150 ms); the selected name wears the tabs' ink over a fade in the band's colour",
+              all(c[0] == c[1] and c[2] and c[2] != "none" and c[3] != c[0].replace(",", ", ") for c in cr), cr)
+        # ---- v1.124 ----
+        await m.evaluate('()=>{const R=document.getElementById("rail"); R.dataset.d=R.style.display; R.style.display="none";}'); await pg.wait_for_timeout(120)
+        lb = await m.evaluate('document.getElementById("logBtn").style.bottom')
+        await m.evaluate('()=>{const R=document.getElementById("rail"); R.style.display=R.dataset.d||"";}'); await pg.wait_for_timeout(200)
+        check("v1.124 the log stays put while the page list blinks (re-renders)", lb not in ("", None), lb)
+        cen = await m.evaluate('''()=>{const b=document.getElementById("modeTabs"), d=[...b.querySelectorAll(".mtab[data-tab]")].map(x=>x.getBoundingClientRect());
+            return Math.round((d[0].left+d[d.length-1].right)/2 - innerWidth/2)}''')
+        check("v1.124 the document tabs are centred in the window (+ and Export all hang to the right)", abs(cen) <= 6, cen)
+        check("no page errors (v1.122)", not errs, errs)
+        await b.close()
+
+        # ---- v1.124 the opening screen: the drop box clears the band and is centred ----
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1918, "height": 863})
+        await pg.add_init_script("window.__MIU_NOROUTE=1;window.__MIU_NOWARM=1;window.__MIU_NOSESSION=1")
+        await pg.goto("file://" + PAGE); await pg.wait_for_timeout(4500)
+        await pg.evaluate('MIU_WS.open("rfds")'); await pg.wait_for_timeout(4500)
+        out = []
+        for fr in pg.frames:
+            if fr == pg.main_frame: continue
+            if not await fr.evaluate("document.documentElement.classList.contains('nodoc')"): continue
+            out.append(await fr.evaluate('''()=>{const d=document.getElementById("drop").getBoundingClientRect(),b=document.getElementById("modeTabs").getBoundingClientRect(),
+                r=document.getElementById("rail").getBoundingClientRect(), t=document.querySelector(".toolbar").getBoundingClientRect();
+                return [Math.round(r.left), Math.round(d.left-r.right), Math.round(innerWidth-d.right), Math.round(b.top-d.bottom), Math.round(t.left-r.right), Math.round(innerWidth-t.right)]}'''))
+        check("v1.124/v1.125 the opening screen: one 10px indent on every side (page list, ribbon, drop box, band)",
+              len(out) >= 2 and all(all(abs(v-10) <= 1 for v in o) for o in out), out)
+        await b.close()
+
+# ---- v1.124 two sites: each document is named from its own file name ----
+        N1 = os.path.join(TMP, "KSL05195 - ISABELLA MO - 14563592 - AE202 Redlined Final Construction Drawings.pdf")
+        N2 = os.path.join(TMP, "ABC01234 - OTHER TOWN - 99887766 - DE128 Stamped Mount Design.pdf")
+        shutil.copyfile(PDF, N1); shutil.copyfile(PDF, N2)
+        b, pg, errs = await fresh(p)
+        m = await frame_of(pg, "t1"); await m.set_input_files("#file", N1); await pg.wait_for_timeout(2500)
+        await pg.evaluate('MIU_WS.open("miu")'); await pg.wait_for_timeout(3500)
+        t2 = (await pg.evaluate("MIU_WS.tabs()"))[-1]["id"]
+        f2 = await frame_of(pg, t2); await f2.set_input_files("#file", N2); await pg.wait_for_timeout(3000)
+        for _ in range(20):
+            tb = await pg.evaluate("MIU_WS.tabs()")
+            if "ABC01234" in (tb[-1]["title"] or ""): break
+            await pg.wait_for_timeout(500)
+        nm = [await pg.evaluate(f'MIU_WS.nameFor("{t["id"]}")') for t in tb]
+        check("v1.124 with two sites open, each document's title and export name come from its own file name",
+              nm[0] == "KSL05195 - ISABELLA MO - 14563592 - AE202 Redlined Final Construction Drawings"
+              and (nm[1] or "").startswith("ABC01234 - OTHER TOWN - 99887766 - ") and "ABC01234" in tb[1]["title"], [nm, [t["title"] for t in tb]])
+        await pg.evaluate('MIU_WS.activate("t1")'); await pg.wait_for_timeout(800)
+        await pg.mouse.move(700, 400); low = []
+        for dy in [800]*3 + [-120]*25:
+            await pg.mouse.wheel(0, dy); await pg.wait_for_timeout(60)
+            low.append(await m.evaluate('(()=>{const r=document.getElementById("logBtn").getBoundingClientRect(),b=document.getElementById("modeTabs").getBoundingClientRect();return Math.round(b.top-r.bottom)})()'))
+        check("v1.125 the log stays above the band while scrolling back up (it used to slide off with the page list)", min(low) >= 8, low)
+        await pg.evaluate(f'MIU_WS.activate("{t2}")'); await pg.wait_for_timeout(1200)
+        ask = await f2.evaluate("!!document.getElementById('miuSiteAsk')")
+        await f2.evaluate("()=>{const b=document.getElementById('miuSiteAsk'); if(b){ b.querySelector('input[data-k=loc]').value='Edited Town'; b.querySelector('.own').click(); }}")
+        ed = await pg.evaluate(f'MIU_WS.nameFor("{t2}")')
+        check("v1.124 a document of another site asks whether it is the same site, and its details can be corrected there",
+              ask and (ed or "").startswith("ABC01234 - EDITED TOWN - 99887766 - "), [ask, ed])
+        fx = await m.evaluate('''()=>[getComputedStyle(document.body).fontFamily.split(",")[0].replace(/"/g,""), document.fonts.check("12px Inter"), document.fonts.check("600 12px Poppins"), !!document.getElementById("miuHBar")]''')
+        check("v1.128 the interface is set in Inter (embedded, with Poppins for headings) and the sideways slider sits above the tabs", fx == ["Inter", True, True, True], fx)
+        check("no page errors (v1.124)", not errs, errs)
+        await b.close()
+
+# ---- falls back to a single Mark It Up if frames cannot be reached ----
         b, pg, errs = await fresh(p, init="if(window===window.top){Object.defineProperty(HTMLIFrameElement.prototype,'contentDocument',{get(){return null}});}")
         await pg.wait_for_timeout(5000)
         st = await pg.evaluate('[typeof loadPdf, !!document.getElementById("wsHost"), !!document.getElementById("modeBtn")]')
