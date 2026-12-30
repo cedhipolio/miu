@@ -8,6 +8,554 @@ Versions are numbered by release, not semver: v59 is the fifty-ninth published b
 
 ---
 
+## v1.128 — Inter and Poppins; compact tab labels; one fade along the band; theme accent in Export all; the slider above the tabs
+
+- **Fonts:** the interface is set in Inter, with Poppins for headings and the ribbon's group labels. Both are
+  embedded (latin subsets, SIL OFL 1.1, licences in docs/fonts), so the tool looks the same offline. Marks on the
+  PDF keep their own fonts.
+- **Tab labels:** narrower and more compact (Inter 600, tight letter-spacing).
+- **Fade:** painted once along the whole band instead of in each tab's shape, so it stays put and looks the same
+  when the cut-out moves between tabs.
+- **Export all:** the blue buttons, toggles, outlines and page highlight take the theme's accent colour.
+- **Sideways slider:** while the tabs are up, the page's own horizontal scrollbar is hidden and a slider of the
+  same look runs just above the band, on the interface's colour — drag it, or click the track to jump.
+- Tests: one check reworked; 1 new v1.128 check.
+
+## v1.127 — Vertical, subtle tab fade; centred Export all ticks; scrollbar track in the UI colour
+
+- The fade behind the selected tab's name is now a straight vertical gradient in the band's colour: strongest
+  at the tab's foot, gone by its top, and lighter than before (no oval).
+- **Export all:** the stacked ticks sit in the middle of their button (centred on their visual weight).
+- **Scrollbars:** the track behind the page's scrollbars is the UI's own background colour.
+- Tests: one check updated.
+
+## v1.126 — The selected tab's fade is back (behind, in the band's colour); rounded band ends; glows fade out smoothly
+
+- **Selected tab:** the name wears the same colour as the other tabs' names. A fade in the band's own colour
+  rises from the tab's foot behind it and dies out before every edge — no outline, no line anywhere.
+- **Band ends:** the band's left and right ends are rounded at the top.
+- **Smooth glows:** the tab label clipped its own glow for the ellipsis, which cut glows off square. The clip
+  now has room, and the hover glow is a softer, longer fade.
+- Tests: one check reworked.
+
+## v1.125 — The log stays put on scroll-up, an outlined tab name with its fade, one indent on the home screen
+
+- **Log on scroll-up:** with the ribbon back in view, the browser slid the page list down with it at full height,
+  so the list ran under the band and took the log off-screen. The list is now fitted between its top and the
+  band on every scroll frame, and the log can never sit lower than the band.
+- **Selected tab:** the glow is replaced by a crisp 1px outline tinted with the theme's accent, and the soft
+  fade is back behind the name (theme-tinted, lighter). Hover on other tabs is a softer accent glow.
+- **Home screen:** one 10px indent everywhere — window edge to page list, page list to ribbon and drop box,
+  their right edge to the window, and the drop box to the band.
+- Tests: three checks reworked; 1 new v1.125 check.
+
+## v1.124 — Readable selected tab, steady page list and log, centred home screen and tabs, per-site names, snappier switching
+
+- **Selected tab:** the name, mark and × take the band's own colour. A glow and a soft blurred pill in the
+  opposite colour sit behind them, so the name stays readable over any drawing or table.
+- **Page list and log:** the log and the list's fade follow the page list the moment it moves or resizes.
+  A list that blinks while it re-renders no longer drops the log behind the band.
+- **Scrollbars:** the page's own scrollbars wear the redline tools' panel scrollbar — slim, rounded grey thumb,
+  no arrow buttons.
+- **Home screen:** the drop box ends above the band and has equal gutters, so it and its words are centred.
+- **Tabs centred:** the document tabs sit in the middle of the window; "+" and Export all hang to their right.
+- **Several sites:** a document whose file name is in the site format ("SITE - LOCATION - FA CODE - …") is titled
+  and exported with its own site, location and FA code (an RFDS also from its own pages), not the session's.
+- **Same site?** When a document of a different site comes up, the tab asks (without blocking the page) whether
+  it is the same site, with its site, location and FA code ready to correct. An open RFDS of that site supplies
+  the location and FA code.
+- **Hover:** an unselected tab's name glows in the accent colour on hover instead of filling. The log icon is
+  always shown while tabs are up.
+- **Responsiveness:** the band no longer follows every body class change; the background tick lays out only
+  the tab in front; an RFDS's site details are read once per file instead of every tick; the pages' open
+  animation is lighter (2D, 0.3 s).
+- Tests: three checks reworked; 6 new v1.124 checks.
+
+## v1.123 — Only the pages animate; the tab cut-out slides; the selected name glows; colours change in step
+
+- **Switching tabs:** the interface no longer moves — the frames swap in a blink, and only the PDF pages of the
+  tab you arrive at open like a folder (hinged at the foot of the view). The band's cut-out slides from the tab
+  you left to the one you chose, like dragging it there.
+- **Selected tab:** nothing is laid over the page any more (the gradient gave a two-toned look). The band casts
+  its shadow behind, into the cut-out, and the name, its mark and its × glow in the opposite colour — dark glow
+  at night, white glow by day.
+- **Colours change in step with the UI:** a theme or day/night change repaints the band at once and follows the
+  UI's own 0.18 s colour transition frame by frame, instead of waiting for the next poll.
+- Tests: two checks reworked; 1 new v1.123 check.
+
+## v1.122 — Band polish: centred tabs, soft tab shadow by day and night, folder switch; draggable review; FA code from the RFDS
+
+- **Selected tab:** still no fill; its name sits on a soft shadow rising from the band through the lower part
+  of the tab and into its flared corners — dark at night, light by day (dark text) — so it reads over any page.
+- **Band colour** follows the page list (and ribbon) and is re-read every moment, so theme and day/night
+  changes follow at once. Horizontal scrollbars (the band's, the page's) wear the tools' slider look.
+- **Tabs are centred.** "+" follows them and **Export all is its own icon button** (the stacked ticks, no words).
+- **Tab ×** is a drawn, centred cross that turns red under the pointer.
+- **Switching tabs** opens the new one like a folder, swinging up from the bottom.
+- **Nothing hides behind the band:** the back-to-top mark, the side ribbon and its grip, and the log panel all
+  rise clear of it. The log icon no longer flickers behind the page list's fade.
+- **Export all review** uses the theme's own colours (changes with theme and day/night), can be **dragged by its
+  header and resized**, and keeps where you put it (double-click the header to send it back).
+- **Checked pages are remembered** from one review to the next. A page edited after it was checked turns
+  **orange** ("↻") and asks to be checked again ("✓ Re-check — looks good").
+- **FA code, not site ID:** the third name is the FA code. An open RFDS supplies ATOLL Site Name, Location Name
+  and FA Code (from its Site Details) to fill any name still blank; a document's own auto-read site never
+  locks the session's.
+- Tests: band checks updated; 10 new v1.122 checks.
+
+## v1.121 — Sectors move on Apply; the band spans the foot with a see-through tab; namer in every banner
+
+- **RFDS — a changed sector moves the row only when applied.** In Design Summary and RF Inventory a row whose
+  sector (or Sec-Pos) is edited stays on the tab it was on while you edit; once Apply writes the redline, it
+  moves to its new sector's tab.
+- **The tab band spans the whole foot**, flush to the window's edges, tabs starting right of the page list.
+  The selected tab has no fill — the band is cut away there, so the page shows through — with a dark fade
+  behind its name so it reads. Tab marks are drawn in the tab's text colour (the Mark It Up mark was lost on
+  dark bands).
+- **The page list runs on under the log icon**, fading out into the list's surface.
+- **Export all: Zip or PDFs** — a choice in the review, remembered.
+- **The namer is in each tool's own banner**: LOCATION and SITE ID beside SITE, shared by every tab and the
+  review; the banner's "Export name" shows the name the file will take. A document of a known kind always
+  takes its redlined title (an opened "… - DE128 Stamped Mount Design (1)" saves as "… - DE128 As-Built
+  Stamped Redlined Mount Design"); only the site, location and site ID are taken from the opened name.
+- Tests: v1.120 band checks updated; 8 new v1.121 checks.
+
+## v1.120 — Check each page off in Export all; the strip becomes a band; RFDS grid edits
+
+- **Export all review: a check, not arrows.** "✓ Page looks good" (or Enter) checks the page and moves to the
+  next page not yet checked, across documents. Page chips jump back to any page; Undo takes a check off.
+  Each document's tab counts its checked pages and takes a ✓ when all are done. Save all never waits — it
+  says how many pages were left unchecked. The tool's selection bars hide while the review is open.
+  The review sits compact on the right, and fades while the pointer is on the page or the rest of the UI.
+- **Export all saves one zip** with every file in it, named alike (a view that will not take a zip gets the
+  files one by one).
+- **One name per site.** The review asks for site name, location name and site ID, and every export — in the
+  zip or from a tab on its own — is named `SITE - LOCATION - SITE ID - …`: PM201 Redlined RFDS,
+  DE128 As-Built Stamped Redlined Mount Design, AE202 Redlined Final Construction Drawings (and Redlined
+  Structural Analysis). A file already named that way fills the three for the session, and its own coded
+  title is kept.
+- **Export all icon:** the normal export tile with its tick stacked three deep, the ones behind fainter.
+- **The tab strip is a band.** One opaque bar along the foot (the ribbon's surface), from the page list to the
+  right edge, rounded; tabs are labels on it and the tab you are in is cut out of it in the page colour, like
+  a folder tab. "+" follows the tabs; Export all sits at the right.
+- **The log is one icon**, at the foot of the page list, with its count as a badge.
+- **RFDS — copied rows leave the row's own columns behind.** A duplicated RF Inventory row, and Copy row on an
+  RF Inventory page, skip Linked Cells, Technology, RRH Position, Cascaded (From/CPRI) and Common Name.
+- **RFDS — Equipment Type takes a written value** ("✎ Type a value…") in Design Summary and RF Inventory.
+- **RFDS — RF Inventory Sec-Pos is a dropdown** of the positions on Antenna Position (or a typed one).
+- **RFDS — a sector change stays on its sector tab.** A Design Summary row given another sector is no longer
+  moved to "Unsectored"; it stays where it was, showing its new sector. "Multiple sectors…" asks which
+  sectors (A | C) and writes them as one value.
+- Tests: v1.119 review checks reworked for the check flow; 13 new v1.120 checks.
+
+## v1.119 — Export all, with a review of every redlined page first
+
+- **Export all.** With two or more documents open, the tab strip shows "⤓ Export all".
+- **The review.** A panel opens over the tab you are in, and the real page behind it is scrolled to and
+  outlined, so what you check is exactly what will be saved. Its tabs are the open documents — RFDS, CDs,
+  Mount Analysis, Structural Analysis in that order, then anything else by name — each with its number of
+  redlined pages and a ✓ once all of them have been looked at. Documents that are not open are simply not
+  there; nothing waits for them.
+- **◀ ▶ and the arrow keys** step through redlined pages only (a page whose only marks are the COP stamp is
+  skipped), running on from one document into the next. Esc closes.
+- **Save all** exports every open document with its own Export, one after another, and reports any that
+  did not save. The review closes when all are done.
+- Fix: the confirmation after dragging redlines onto another tab (v1.118) now shows.
+- Tests: 6 new workspace checks.
+
+## v1.118 — Redlines move between tabs; the RFDS summary states the as-built work in one line
+
+- **Copy / paste across tabs.** Ctrl+C (or Ctrl+X) in any tab also puts the marks on a workspace
+  clipboard; Ctrl+V in another tab pastes them under the pointer at their real size, whatever the two
+  pages measure. A Mark It Up cut completes in its own tab when it lands. Pictures on the system clipboard
+  still paste as pictures.
+- **Drag onto a tab.** Drag a selection onto another tab's button in the strip (it lights up, with
+  "Copy N redlines to …"): the marks are copied into that tab on the same page and in the same place, the
+  tab comes to the front with them selected, and the source is left exactly as it was (no undo step).
+- **Every combination.** Mark It Up ↔ Mark It Up keeps everything. Between the tools, text (font family,
+  bold, italic, underline), pictures and straight lines come across; RFDS text arrives in Mark It Up in
+  its red. Shapes, callouts, measurements and stamps that the other tool cannot draw stay behind, and the
+  status line says how many.
+- **RFDS notes summary.** The as-built side is no longer itemised: one line, "Actual as-built values in
+  every position on Antenna Position". Design corrections keep their values ("(design and as-built)"
+  lines keep the design half).
+- Tests: 7 new workspace checks.
+
+## v1.117 — RFDS: Port Level Details is redlined whenever the antennas change, however Analyze was run
+
+- **Port Level is read when Apply needs it.** Apply checks every Port Level (Final) row against Antenna
+  Position and redlines the ones that disagree, but only from the rows the analysis holds. An analysis made
+  without the Port Level pages (a narrowed page range, a partial Re-analyze, Port Level unticked) held
+  none, so Apply redlined Design Summary, RF Inventory and Antenna Position and silently skipped Port Level
+  (seen on KSL05447: 48 port cells left on TPA65R-…-K). Port Level is now read straight off its own pages
+  before Apply and before the tables are drawn whenever the analysis lacks it.
+- **Replace redlines → This tab on Antenna Position re-checks Port Level**, since Port Level follows the
+  antennas.
+- Tests: 4 new workspace checks on a synthetic RFDS.
+
+## v1.116 — RFDS selection frame sizes every selected text, and drags from anywhere inside
+
+RFDS selection frame works like a single text's handles, for everything selected at once.
+
+- **Handles on the frame.** Eight handles around a multi-selection. Left / right set the width of every
+  selected text (the opposite edges stay put; Ctrl sizes from the middle). Top / bottom grow or shrink the
+  text size of all of them. Corners do both together. The frame updates live while dragging; one undo
+  takes back a whole drag; a toast confirms "Resized N redlines".
+- **Drag from anywhere inside the frame.** Grabbing the selection's interior (not only the ✥ grip or the
+  edge) moves every selected mark, live, with the frame following.
+- **Double-click still reaches the text.** A double-click inside the frame drops the group selection and
+  opens the text under the pointer for editing.
+
+## v1.115 — RFDS selections get a frame and Mark It Up's bar; case per click (with Title Case); one font for a whole selection
+
+- RFDS: two or more marks selected get a dashed frame round all of them with a grip (✥, above the frame — the
+  selection bar opens below) that moves everything selected as one; the frame's edge drags too, and its inside
+  lets clicks and double-clicks through to the marks.
+- RFDS selection bar laid out as Mark It Up's, control for control and in order: align edges · align middles ·
+  space evenly · match size · layer up / down / front / back and below-above · text alignment · A− A+ · B I U Aa
+  font · rotate · group. New in RFDS: layer the selection as one block, A−/A+ for every selected text, rotate the
+  selection by a typed angle. Drag-the-width and the delete button left the bar (the Delete key remains).
+- Aa no longer opens a menu: each click moves the selected text to the next case — UPPER → lower → Sentence →
+  Title — starting from the case it is in; Title Case is new.
+- Font for every selected text from the selection bar, in both tools (and on the RFDS mark bar, which had none).
+  RFDS offers Times New Roman (default), Arial and Courier New, each with bold/italic, drawn on screen and written
+  in the matching standard PDF face (embedded only when used).
+
+## v1.114 — B/I/U and letter case on the mini toolbar; RFDS text resize and double-click; "type NaN" export fixed; much lighter when idle
+
+- Export "`pdf` must be of type `string` or `Uint8Array` or `ArrayBuffer`, but was actually of type `NaN`": a PDF
+  opened by drag-drop into a new tab (or handed between the tools) arrived as the other tab's File and bytes,
+  which pdf-lib does not recognise. The file is rebuilt in the receiving tab, both tools copy foreign bytes into
+  their own window on open, and the pdf-lib load net converts any that still arrive.
+- Mini toolbar, both tools: **B**, *I*, U and **Aa** (UPPER CASE / lower case / Sentence case) for the selected
+  text — on the single-mark bar and Mark It Up's selection bar. B/I/U set there become what the next redline is
+  made with. RFDS redlines carry bold/italic/underline on screen and in the export (Times Bold / Italic / Bold
+  Italic, underline drawn).
+- RFDS text: a double-click anywhere on a text redline (its box, border or handles) opens its text; the corner
+  handles size the whole redline (text and box together) and are no longer buried under the side handles on a
+  short box.
+- Lighter: idle CPU from ~12–15% to ~1–2% with two documents open, idle style passes 595 → 0, hover work
+  halved. A never-ending glow animation now plays twice and rests; the RFDS handle frame follows the selection
+  per frame only in the tab in front; the ribbon's blur (behind a 94%-opaque ground) is gone; the neumorphic
+  shadows are drawn closer and softer (2px/4px) — same raised-and-pressed look.
+
+## v1.113 — downloads, backups and recovery that work on claude.ai; Ctrl+S always saves
+
+- Downloads and backups on claude.ai: the host lends a published artifact its downloads and storage through
+  the top window, and since v81 every tool runs inside a tab frame that never saw them — so an export fell
+  back to a link the artifact frame blocks ("downloading is not working") and saves never reached the host.
+  Every tab now uses the host's own (`bridgeHost`, workspace). Measured: v1.112 exported through a link,
+  wrote nothing to the host; v1.113 hands both tools' exports to the host and its autosaves land there.
+- Backups no longer run out of room: every save goes to the browser's large store (IndexedDB, hundreds of
+  MB) first, and small saves are also kept where they always were; reading takes the newest (src/savekit.js,
+  both tools). A save still lands when local storage is full.
+- After a refresh the last session comes back: the workspace keeps the open documents and their tabs, and
+  asks "Recover your last session?" — Recover reopens each in its tool, in the same order, with its
+  redlines and the same tab in front; Start fresh forgets it.
+- The save flash says what happened and when ("Saved · 9:44 AM", "Saved · trimmed", "Not saved") and stays
+  long enough to read.
+- Ctrl+S always saves and Ctrl+E always exports — also while typing in a redline or a panel field (which
+  used to open the browser's "save page"), and when the workspace page itself has focus (keys there are
+  handed to the tab in front, and focus goes back to it).
+- Encrypted PDFs: every pdf-lib load now unlocks and retries if it meets encryption, so a file that reached
+  the export still locked exports anyway; the encryption check also reads the start of the file
+  (linearized drawing sets carry it there) and the trailer's /ID is found exactly.
+
+## v1.112 — encrypted PDFs export
+
+- A PDF with an "owner password" (it opens without one, but editing or printing is restricted) failed to
+  export with "Input document to `PDFDocument.load` is encrypted": the pages are drawn by pdf.js, which
+  decrypts, but the export is built with pdf-lib, which does not. Such a file is now unlocked once as it
+  opens (new src/pdfdecrypt.js, in both Mark It Up and the RFDS tool): RC4 40–128, AES-128 and AES-256
+  (revisions 2–6), object streams included. Everything after — marking up, export, reopening, the
+  hand-over between tools — works on the plain file, and the exported PDF is not encrypted.
+  Measured on Ced's "Final Construction Drawings.pdf" (AES-256, R6, 19 sheets): unlocked in about 0.4s,
+  same text on every page and every page renders pixel-identical to the original.
+- A PDF that needs a password to OPEN is left as it is, and its export failure now says so in words.
+
+## v1.111 — a redlined RFDS moved from Mark It Up keeps its redlines
+
+- An RFDS whose file name doesn't say "RFDS" opens in Mark It Up first and is moved to an RFDS tab once its
+  pages are read. The move handed over Mark It Up's working copy of the file, which has the redlines already
+  taken off (they had become Mark It Up marks), so the RFDS tool got the page without them — or, for redlines
+  Mark It Up could not lift off, drawn into the page where they could not be selected. Both tools now keep the
+  file exactly as it was opened and hand that over, so the receiving tool turns the redlines into editable
+  marks itself.
+
+## v1.110 — redlines on the document hold in every table; As-Built follows Design; Update realigns stamps
+
+- RFDS Analyze: redlines already on the document now stay in the tables. v1.109 read them, but every render
+  put RF Inventory (and Design Summary / Equipment in Calc) models back to the printed ones, because the
+  shared correction map won over a value with no owner. A model, vendor or position a redline changed is
+  now that row's own value. Design Summary keeps a multi-sector redline as written ("A | C").
+- As-Built always follows Design: when a Design value changes (typed, linked, or read off a redline), its
+  As-Built partner takes it — over an As-Built typed earlier or an old As-Built redline on the page — and
+  Apply replaces that redline. While the Design is unchanged, an As-Built redline already on the page stays.
+- Update stamp (Mark It Up and RFDS): every stamp it updates is checked against where the placer would put
+  it now; a stamp more than 1.5pt away, or any part of it off the page, moves there. One Ctrl+Z undoes it.
+
+## v1.109 — Analyze reads existing redlines; drop opens a tab; one theme; whole-item select
+
+- RFDS: Analyze on an RFDS that already carries redlines from the tool reads it twice — as printed (the
+  original every table compares against) and with each redline standing in for the text it covers — and
+  writes every difference into the tables as an edit. The tables open already showing the corrections, the
+  report says "X instead of Y" for them, and Apply leaves the existing redlines alone. Antenna as-built
+  values read off a redline are marked as yours, so the Design→As-Built link doesn't overwrite them.
+- Dragging a PDF onto a tab that already holds a document opens it in a new tab (in RFDS or Mark It Up by
+  its name, then by its pages); several PDFs dropped together each get a tab; an empty tab still takes the
+  first one itself. A "Drop to open in a new tab" outline shows while dragging.
+- Themes carry over as you change them: day/night, colour theme, custom colours, tune dials and saved
+  themes are passed to every other tab (spares too) the moment they change, so both tools always hold and
+  save the same look — a reload or a tab's Home no longer brings back an older theme.
+- A selected group always keeps its frame and dragger: it is redrawn after every re-layout, key release
+  and pointer release (it was lost after undoing a group drag and other shortcut re-lays).
+- Select: a box or lasso now picks up only marks it holds whole (default). "Touching items" — the old
+  behaviour — is a choice under Select's ▾ menu; Alt as you let go takes the other way for one drag. The
+  RFDS tool's marquee follows the same choice.
+- Picture editor: a click outside the editor no longer throws the edit away. If anything changed it is
+  saved to the picture, and opening the editor again shows the edit with its Undo and Redo intact. Cancel
+  and Escape still discard.
+
+## v1.108 — every clickable part of the screen animates
+
+- The press now reaches everything you can click, not a list of known buttons: whatever the page marks as
+  clickable (a real control, or anything drawn with the pointer cursor) gives under the pointer — page
+  thumbnails, theme chips, links, labels, checkboxes, ribbon toggles, the tab strip, anything built later.
+  The sheet and the marks on it, sliders, text fields and whole panels are left alone. Measured: every
+  enabled control on screen answers (57 in Mark It Up, 51 in RFDS; the only ones that don't are disabled).
+- Hover feedback on menu items, chips, thumbnails and swatches; the rail's current page settles in; the
+  RFDS tool's Analyze and report windows and the loading overlay rise and fade in.
+
+## v1.107 — subtle motion
+
+- Presses: every ribbon, bar, menu and tab button gives a little under the pointer; a tool you switch on
+  settles into its button; icon buttons lift a hair on hover and swatches grow under the pointer.
+- Things that open rise or slide in instead of blinking in: the mini toolbars, the selection bar, menus
+  and the font picker, the properties panel, the theme panel, the stamp card, the log and marks panels,
+  dialogs and help; the inline sliders fade in; a selected mark's frame settles in.
+- Tabs: the cross-fade between tabs is a touch quicker and smoother, the tab you go to lights up with it,
+  and the others sit slightly back until you point at them.
+- Nothing moves the layout — only opacity and the independent scale/translate properties, so no toolbar
+  shifts by a pixel — every effect is 120–240ms, and all of it is off when the system asks for reduced
+  motion. The RFDS tab gets the same (`src/motion.css`, `src/motion.js`).
+
+## v1.106 — a bracket in a redline no longer breaks the saved file
+
+- A redline whose text had an unmatched bracket — Ced's "INSTALLED (TOP" — did not appear in the saved
+  PDF, and the file was damaged from that annotation on: pdf-lib writes a string between ( ) as given, and
+  the unmatched "(" ran on and swallowed the rest of the annotation (its appearance, flags and our own
+  keys). Redline text is now written as a hex string (any bracket, backslash or accented character is
+  safe), and every other string built from data is escaped — in Mark It Up and, by embed patches, in RFDS.
+- Reopening a file saved by an earlier build repairs it: an annotation the PDF parser cannot read, or a
+  redline whose text swallowed its own dictionary, is taken off the page, and the mark comes back from
+  the document payload as usual. Ced's SOH3403 drawings reopen with all 174 marks and 58 strokes, and
+  save clean.
+- RFDS report: a correction made to a field and to its as-built twin with the same values in the same
+  places is one line — "Actual rad center (design and as-built) in Beta (288' instead of 283')" — not two.
+
+## v1.105 — RFDS photos go under every redline, as they are placed
+
+- RFDS: a photo is placed in the lower band of the page, under the strike lines, cross-outs, arrows and
+  every text redline, from the moment it lands — on screen and in the export. v1.104 ordered it among
+  the text redlines only, and the strokes (drawn in their own layer between the two bands) stayed under
+  any photo. The below/above-strikes button still lifts a photo if you want it on top.
+
+## v1.104 — Arial and Times are the same font on screen and in the file; RFDS photos under redlines
+
+- Mark It Up: Arial and Times (every cut) are now drawn on screen and written into the export with the
+  same bundled faces — Liberation Sans and Liberation Serif, which are metric-compatible with Arial and
+  Times New Roman (identical character widths), SIL OFL 1.1. Until now the screen used the computer's own
+  Arial/Times and the file named PDF's Helvetica/Times-Roman for the viewer to draw, so text sat higher
+  in the file and a line could break differently. Measured on the text parity suite: worst edge 3.0pt →
+  0.9pt, 2 of 12 marks out → 0 of 12. (`tools/addmetricfonts.py` → `src/fonts-metric.js`; sources and
+  licence in `assets/fonts/liberation/`.) Courier is unchanged.
+- RFDS: a photo added to a page goes under the redlines already there, and a redline added afterwards
+  goes over it — redlines are never buried under a picture. The layer buttons still move either way.
+- RFDS: the small caption under the logo is gone (kept for screen readers).
+
+## v1.103 — a stamp resize is one undo step; RFDS stamps resize together
+
+- Mark It Up: resizing a COP stamp (which redraws and re-places every stamp, v100) is one undo step —
+  Ctrl+Z puts every stamp back at once. The placements no longer leave their own steps behind.
+- RFDS: the same. Resizing one stamp gives every stamp in the document its size and places each again in
+  clear space; one Ctrl+Z undoes all of it; stamps placed afterwards keep the size
+  (`tools/rfds-patches/stamp-scale.js`).
+
+## v1.102 — seamless uploads, tab openings and closings
+
+- A PDF goes to its tool before it is opened: both tools open files through `loadPdf`, which the
+  workspace now wraps in every tab, so a file whose name says RFDS (or Mount Analysis, MA, SA, CD …) is
+  handed straight to the right tool and never draws in the wrong one first. A tab left empty by the
+  hand-over closes; a tab that already held a document keeps it. Names that say nothing still open
+  where they were dropped and are read from their pages (autoRoute), as before.
+- A spare tab of each tool is booted quietly in the background once the workspace is idle, so a new tab
+  or a hand-over to the other tool comes up at once (measured: an RFDS dropped on Mark It Up is open in
+  the RFDS tool in under half a second) instead of booting in front of you. The spare is replaced a few
+  seconds after it is used.
+- Tabs slide in when they open and fade out of the strip when they close, before their frame goes.
+
+## v1.101 — RFDS handles always on top; releases are named v1.N
+
+- Releases are now named v1.<release number>: this is v1.101 (the hundred-and-first), the next is v1.102.
+  package.json carries it as 1.101.0; MIU_VERSION, this heading and the commit subject say v1.101
+  (`scripts/release-check.mjs`, `docs/releasing.md`).
+- RFDS: a selected redline's handles — delete, move, rotate, resize, layer discs — are lifted into a
+  frame of their own over every redline on the page (as Mark It Up's selection frame is), so a mark sent
+  behind another can still be dragged, resized and deleted. The frame follows the mark as it moves.
+
+## v100 — every COP stamp takes one size; RFDS stamp follows the redline colour; RFDS layering live
+
+- Resizing a COP stamp in Mark It Up resizes every stamp in the document to match (each at its own page's
+  scale times the same ratio) and places each one again by the clear-space search a new stamp uses.
+  Stamps placed afterwards keep that size.
+- RFDS: the stamp is drawn in the redline colour — change the text colour and the stamp follows, on screen
+  and in the export (STAMP_RED_HEX becomes `let`; `rfds-patches/stamp-follows-text.js`).
+- RFDS: a layer change shows at once on the selected mark (its place in the stack is written as an
+  important inline z-index, over the RFDS stylesheet's `.anno.sel{z-index:2000!important}`).
+
+## v99 — RFDS marks wear Mark It Up's selection; RFDS layering fixed
+
+- A selected RFDS redline now wears Mark It Up's furniture — the frame and resize handles, the red ✕, the
+  rotate and move discs, and the up/down layer discs on its left — placed exactly as in Mark It Up. Only
+  what the mark itself is (Times New Roman text, its stacking) stays the RFDS tool's own; the drag disc
+  and the rest still show only on the selected mark, and the ✕ draws once.
+- RFDS layering works: every layer command (up, down, front, back, below/above strikes, and the new discs)
+  renumbers the page's marks 1…n. The RFDS build's own Send to back used a negative z-index, which put a
+  mark behind the page — out of sight and no longer clickable, which is why some redlines could not be
+  selected.
+
+## v98 — the RFDS tool's redlines are its own again
+
+- v97 gave RFDS tabs all of Mark It Up's stylesheet, and the marks are where the two tools differ: the
+  RFDS redlines lost Times New Roman, every redline showed its drag handle, layering stopped stacking and
+  the delete ✕ drew twice. Rules about the marks and the page under them (text marks, their selection
+  furniture, strokes, the page and text layers) now stay the RFDS tool's own; Mark It Up's stylesheet
+  styles everything around them (ribbon, mini bars, theme panel, dialogs, menus). Selector lists are
+  split, so a rule that styled a bar and a mark keeps its bar half.
+- Each tool keeps its own logos: the RFDS corner mark had taken Mark It Up's tall, narrow size.
+
+## v97 — one design language across both tools; an eyedropper; PDFs read more surely
+
+- The RFDS tool is drawn with Mark It Up's own stylesheet, after its own: the ribbon, the mini bars, a
+  selected mark's frame and handles, the theme panel, dialogs and menus look the same in both tools;
+  what only the RFDS tool has (Analyze, the report, the detection banner) keeps its own rules. The RFDS
+  theme panel's foot reads as Mark It Up's (Shift+D).
+- The properties panel's colour row has an eyedropper: the browser's own where it has one (any colour on
+  screen), otherwise the next click on a page takes that pixel; Escape cancels.
+- The file name decides first (Ced: "they should read it by the pdf name"): RFDS or RF Data Sheet
+  anywhere in the name opens it in the RFDS tool; Mount Analysis / MA, Structural Analysis / SA,
+  Construction Drawings / CD in the name open it in Mark It Up and title its tab. The pages are read
+  only when the name says neither.
+- Routing reads the first twelve pages straight from the PDF instead of whatever the tool had read so
+  far, takes more RFDS markers (Antenna Position, ATOLL, RFDS), lets a cover that names a mount analysis,
+  structural analysis or construction drawings decide against RFDS, no longer skips a document because
+  the RFDS tool placed suggestions as it opened, and writes its verdict to the tab's log.
+
+## v96 — a double-click anywhere on a text box opens it
+
+- Double-clicking a selected text box opens it for typing wherever the click lands — its words, the empty
+  part of the box, or the resize handles and outline on its edges (those re-render as a resize starts,
+  so the browser never reported a double-click there; the double press is now counted directly).
+
+## v95 — non-RFDS files leave the RFDS tool; one set of layer controls and icons
+
+- A PDF opened in an RFDS tab that does not read as an RFDS goes to Mark It Up — now including scans and
+  other files with no text (v94 left those where they were). A tab whose text never arrives is decided
+  after four seconds on what it has. A scan opened in Mark It Up still stays there.
+- One set of layer controls everywhere: every mini bar (text and shape marks, strokes, multi-selection,
+  and the RFDS mark bar) has Up one layer / Down one layer (the round chevron) and Bring to front / Send
+  to back (the round double chevron), plus the below/above-strikes flip. The selection bar's menu has
+  the one-step pair too, and front/back there now take strokes with them. The up/down discs on a
+  selected mark wear the round chevron.
+- The multi bar's vertical aligns use the same two-triangle icons as the horizontal ones, turned.
+
+## v94 — PDFs open in their own tool; the multi bar edits what is selected; one red in RFDS
+
+- The multi-selection bar carries the selection's own properties: A−/A+ for every selected text, the
+  thickness slider for every stroke and outline, the arrowhead for every stroke, and the properties panel
+  bound to the selection — each shown only when the selection has something it acts on.
+- Text bar: the layer controls (front, back, below/above strikes) sit right of the font selector.
+- Layering: the new-tab menu sits above the selection bar; the tab strip sits under panels, dialogs and
+  menus (the bars docked at the foot still rise clear of it).
+- RFDS: redlines default to the stamp's red #fa3237 (was #c00000); saved sessions with the old default
+  follow (`rfds-patches/redline-red.js`, HTML_PATCHES in `embed_rfds.py`).
+- RFDS: the COP stamp card closes when you press on the document.
+- A PDF goes to its tool: an RFDS opened in Mark It Up moves to the RFDS tool, and anything else opened
+  in an RFDS tab moves to Mark It Up (RFDS in the file name, or two of its section titles — RFDS Details,
+  Design Summary, RF Inventory, Port Level, Equipment in Calc, RF Data Sheet — on its first pages). A
+  document with marks on it, or a scan with no text and no RFDS in its name, stays where it was opened.
+- Ctrl+A selects every mark on the page except the COP stamp; Ctrl+A twice selects the stamp too.
+- The multi bar's left / centre / right aligns use Ced's two-triangle icon.
+
+## v93 — "POS 1 in all sectors"
+
+- RFDS report: a position number corrected in every sector that carries it reads as one place —
+  "Actual rad center in every position (POS 1 in all sectors 288' instead of 283' and POS 3 in all sectors
+  287' instead of 283') on Antenna Position" instead of listing A-1, B-1 and C-1.
+
+## v92 — RFDS Apply replaces a redline whose value changed
+
+- When Analyze RFDS is applied, a cell that already carries a redline is left alone only if that redline
+  already reads the value being applied. A redline with any other value — drawn by hand or placed by an
+  earlier Apply — is replaced by the corrected value, placed as a fresh cell redline. Applying again after
+  changing a value in the analysis replaces that cell's redline, including anything laid over it with an
+  old figure. Stamps and pictures over a cell are never touched (`tools/rfds-patches/apply-replaces.js`).
+
+## v91 — added equipment named in the RFDS report; the stamp card's ✕ centred
+
+- RFDS report: a row added on Design Summary or RF Inventory reads as what it adds, one line per model
+  with its sectors and tabs — "Added FB-L98B-235 in Beta on Design Summary and RF Inventory"; a row with
+  no model gives its kind ("Added squid in Alpha"). Rows added on other tabs keep the general line
+  (`tools/rfds-patches/report-added.js`).
+- The close ✕ on the COP stamp card in RFDS tabs is centred in its button, as in Mark It Up.
+
+## v90 — as-built corrections line up with the column
+
+- RFDS: a centred cell correction aims at the centre line its column's printed values share, not at the
+  printed run of its own cell. On Antenna Position pages the first position column prints its as-built
+  values a few points off that line, and the corrections copied the offset; they now sit under the design
+  values above them, as in every other column. A column with no shared centre line (left-set values)
+  keeps the old aim (`tools/rfds-patches/column-centre.js`).
+
+## v89 — a cross out gets the line's mini bar; equipment count totals in the RFDS report; centred as-built redlines
+
+- Selecting a cross out shows the same mini toolbar as a line (layer up/down/flip, arrowhead, tip size,
+  thickness, restyle, delete), acting on both strokes — not the multi-selection bar.
+- RFDS report: "Actual equipment count … on Design Summary" now lists what was corrected, one value per
+  item summed over its sectors, with the sectors when they are not all of them: "(9 RRH removals,
+  5 DC trunks total, 1 fiber trunk total in Beta, 2 squids total (Alpha and Beta))"
+  (`tools/rfds-patches/report-count-totals.js`).
+- RFDS cell redlines: a centred correction moves its cover onto the printed value instead of pushing the
+  text sideways inside the cover, so as-built figures sit centred in their marks in every column.
+
+## v88 — tabs name themselves; the RFDS report by sector; cross out edits like a line
+
+- Tabs fill in their own titles. A Mark It Up tab says what its document is — **Mount Analysis**,
+  **Structural Analysis** or **Construction Drawings**, read off the first pages (cover first) with the
+  file name as a second witness — followed by the site code when one is found; anything else is **MIU**.
+  An RFDS tab says **Final RFDS** or **Preliminary RFDS** from its detection, plus the site. The file name
+  stays on the tab's tooltip. (`miuDocKind()` in app.js; `tabTitle()` in the workspace.)
+- The RFDS redline report is less granular: a sector whose every position took the same correction is
+  named as the sector ("Actual azimuth in every position (Alpha 30° instead of 0°, Beta 150° …)"), and
+  sectors or positions that share a value share one entry ("Alpha and Beta 120' instead of 118'").
+  Positions are spelled out only where one sector's positions differ. Applied at embed time
+  (`tools/rfds-patches/report-per-sector.js` + two call-site PATCHES in `embed_rfds.py`), so a newer
+  RFDS build keeps it.
+- The cross out's properties panel is the line's: line style, line endings, tip size and pattern.
+- A title change no longer re-lays the ribbons (only opening/closing tabs and structural changes do).
+
+## v87 — tabs on the log pill's line, never covered, with their shadows, in the theme's colours; the page list stays put
+
+- The tab strip takes the log pill's own bottom, so it no longer rides a scrollbar's height above it
+  when the sheet scrolls sideways; it is re-placed continuously.
+- Nothing covers the tabs: the selection bar, the pager, toasts and notices rise clear of the strip.
+- The strip has room around the pills, so their shadows are no longer clipped.
+- Tab colours follow the theme: Mark It Up tabs a darker shade of the theme's accent, RFDS tabs a
+  lighter one — one colour family on every palette, day and night (replaces v86's fixed red/blue).
+- Neumorphic tabs: raised like the log pill; the tab you are in is pressed in.
+- Changing tabs, or sending a tab Home, no longer shuts the page list in the other tool (the list is
+  only carried across between two tabs that both hold a document).
+
 ## v86 — the tool's icon on the browser tab; tabs in each tool's colour
 
 - The browser tab shows the tool's mark again on the web build (Vercel): the workspace moves the icon

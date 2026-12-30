@@ -16,6 +16,7 @@ export MIU_FIXTURE="test/fixtures/synthetic-mount-analysis.pdf"
 
 # 0. generated sources up to date (v78+): the workspace, and the RFDS build if a new one arrived
 python3 tools/addworkspace.py
+python3 tools/addmetricfonts.py              # only when assets/fonts/liberation changes
 python3 tools/embed_rfds.py                 # or: python3 tools/embed_rfds.py path/to/new-rfds-artifact.html
 
 # 1. build both targets and prove the two packers agree
@@ -39,7 +40,9 @@ for s in v19 v14 v12; do
 done
 
 # 3. bump the version and write the changelog section for it
-#    package.json "version": "<N>.0.0"   ·   src/guard.js MIU_VERSION   ·   docs/CHANGELOG.md "## v<N>" at the top
+#    from v1.101 on a release is NAMED v1.<release number> (v1.101, v1.102 …):
+#    package.json "version": "1.N.0"   ·   src/guard.js MIU_VERSION "1.N"   ·
+#    docs/CHANGELOG.md "## v1.N" at the top   ·   commit subject starting "v1.N"
 
 # 4. the bookkeeping check — it will tell you which of the above you skipped
 npm run release:check
@@ -59,7 +62,7 @@ declaration. (v62 — Ced: "file downloads are unavailable".)
 
 ## What `release:check` asserts
 
-- `package.json`'s version moved, and `docs/CHANGELOG.md` has a `## v<N>` section — **at the top**,
+- `package.json`'s version moved, and `docs/CHANGELOG.md` has a `## v1.N` section (`## v<N>` before v1.101) — **at the top**,
   not written underneath an older one.
 - Both targets exist, and they are the two different shapes: the web build a complete document, the
   artifact build a fragment. Publishing one as the other is the mistake this catches — a web build

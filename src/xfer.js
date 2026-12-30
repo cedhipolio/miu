@@ -338,6 +338,38 @@
       try{ return (S.annos||[]).filter(a=>a&&a.page===pi&&!isStamp(a)).length+(S.lines||[]).filter(l=>l&&l.page===pi).length; }catch(e){ return 0; }
     },
     pageCount(){ return (S.pages||[]).length; },
+    /* v1.122 — a fingerprint of the page's redlines, so a check can tell when the page was edited after it */
+    pageSig(pi){
+      try{
+        const r=v=>+(+v||0).toFixed(4);
+        const a=(S.annos||[]).filter(x=>x&&x.page===pi&&!isStamp(x)).map(x=>[x.id,r(x.nx),r(x.ny),r(x.nw),r(x.nh),String(x.text||""),x.kind||"",x.col||"",x.size||"",x.src?String(x.src).length:0]);
+        const l=(S.lines||[]).filter(x=>x&&x.page===pi).map(x=>[x.id,r(x.x1),r(x.y1),r(x.x2),r(x.y2),x.col||""]);
+        return JSON.stringify([a,l]);
+      }catch(e){ return ""; }
+    },
+    fileName(){ try{ return String(S.name||""); }catch(e){ return ""; } },
+    /* v1.122 — what an RFDS prints about its site (Ced: "get the details of site name, location name, and fa
+       code from rfds if possible. it's not site id, it is fa code"): ATOLL Site Name, Location Name and
+       FA Code, from the Site Details the analysis read, or straight off the first pages' header row. */
+    siteInfo(){
+      if(typeof maCutCommit==="function")return null;           /* Mark It Up has no such block */
+      try{
+        const A=S.analysis, got=l=>{ const r=((A&&A.siteDetails)||[]).find(x=>String(x.label).trim().toLowerCase()===l.toLowerCase()); return r?String(r.value==null?"":r.value).trim():""; };
+        let out={site:got("ATOLL Site Name"),loc:got("Location Name"),fa:got("FA Code")};
+        for(const pi of [0,1]){
+          if(out.site&&out.loc&&out.fa)break;
+          const P=(S.pages||[])[pi]; if(!P||!P.items)continue;
+          const its=P.items.filter(t=>String(t.str).trim());
+          const val=lbl=>{ const h=its.find(t=>String(t.str).trim().toLowerCase()===lbl.toLowerCase()); if(!h)return "";
+            const x0=h.nx-0.012, x1=h.nx+Math.max(h.nw||0,0.06);
+            const c=its.filter(t=>t!==h&&t.ny>h.ny+0.004&&t.ny<h.ny+0.07&&t.nx>=x0&&t.nx<=x1).sort((a,b)=>a.ny-b.ny||a.nx-b.nx);
+            const v=c.length?String(c[0].str).trim():""; return /^[-‐–—]+$/.test(v)?"":v; };
+          out={site:out.site||val("ATOLL Site Name"),loc:out.loc||val("Location Name"),fa:out.fa||val("FA Code")};
+        }
+        return out;
+      }catch(e){ return null; }
+    },
+    siteField(){ const f=document.getElementById("s_site"); return f?String(f.value||"").trim():""; },
     kind(){ try{ return (typeof miuDocKind==="function")?(miuDocKind()||""):"RFDS"; }catch(e){ return ""; } },
     go(pi){
       try{ gotoPageInstant(pi); }catch(e){ const p=document.querySelector('.page[data-idx="'+pi+'"]'); if(p)p.scrollIntoView({block:"start"}); }
@@ -345,12 +377,53 @@
       if(pi!=null){ const p=document.querySelector('.page[data-idx="'+pi+'"]'); if(p)p.classList.add("miu-xa-cur"); }
     },
     clear(){ document.querySelectorAll(".page.miu-xa-cur").forEach(p=>p.classList.remove("miu-xa-cur")); },
-    /* the tool's own Export; its status line says whether the file went out */
-    async exportNow(){
+    /* the tool's own Export; its status line says whether the file went out. With `capture`, the finished
+       PDF is handed back instead of being saved (Export all puts every file in one zip). */
+    async exportNow(capture){
       const st=document.getElementById("status");
+      let got=null;
+      if(capture)window.__miuCapture=(n,b)=>{ got={name:n,blob:b}; };
       try{ await exportPdf(); }catch(e){ return {ok:false,msg:String(e&&e.message||e)}; }
+      finally{ window.__miuCapture=null; }
       const bad=!!(st&&st.classList.contains("err"));
-      return {ok:!bad,msg:st?st.textContent:""};
+      return {ok:!bad&&(!capture||!!got),msg:st?st.textContent:"",file:got};
     }
   };
+})();
+
+/* ===== v1.120 — one name for every file of a site, and Export all's zip =====
+   Ced: "ask for site name, location name, site id and the name should be like this: 'KSL05195 - ISABELLA MO -
+   14563592 - ' then PM201 Redlined RFDS for rfds, DE128 As-Built Stamped Redlined Mount Design for mount
+   analysis, and AE202 Redlined Final Construction Drawings for construction drawings". The workspace keeps
+   those three for the session; once they are known, every export from a tab — on its own or in Export all —
+   is named from them. Export all takes the file here instead of saving it, and zips them. */
+;(function(){
+  if(typeof deliverFile!=="function")return;
+  const d0=deliverFile;
+  window._miuDeliverRaw=(n,b)=>d0(n,b);
+  deliverFile=async function(name,blob){
+    let nm=name;
+    try{
+      const ws=window.parent&&window.parent!==window&&window.parent.MIU_WS;
+      const id=window.frameElement&&window.frameElement.dataset.tab;
+      const want=ws&&typeof ws.nameFor==="function"&&ws.nameFor(id);
+      if(want)nm=want+".pdf";
+    }catch(e){}
+    if(window.__miuCapture){ try{ window.__miuCapture(nm,blob); }catch(e){} return "captured"; }
+    return d0.call(this,nm,blob);
+  };
+})();
+
+/* ===== v1.121 — the banner's "Export name" says the name the file will actually take ===== */
+;(function(){
+  const wsName=()=>{ try{ const ws=window.parent&&window.parent!==window&&window.parent.MIU_WS; const id=window.frameElement&&window.frameElement.dataset.tab;
+    return ws&&typeof ws.nameFor==="function"?ws.nameFor(id):null; }catch(e){ return null; } };
+  const show=()=>{ const n=wsName(), f=document.getElementById("detectFname"); if(!n||!f)return;
+    const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    const h="Export name: <b>"+esc(n)+".pdf</b>"; if(f.innerHTML!==h)f.innerHTML=h; };
+  if(typeof updateFnamePreview==="function"){
+    const u0=updateFnamePreview;
+    updateFnamePreview=function(){ const r=u0.apply(this,arguments); try{ show(); }catch(e){} return r; };
+  }
+  window._miuRefreshName=function(){ try{ updateFnamePreview(); }catch(e){ try{ show(); }catch(_){} } };
 })();

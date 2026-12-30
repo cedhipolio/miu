@@ -356,6 +356,8 @@ async function activate(id,opts){
   to.frame.style.zIndex=String(++WS.z);
   void to.frame.offsetWidth;
   to.frame.classList.add("on");
+  /* v1.123 — the pages open like a folder; the cut-out in the band slides over from the tab you left */
+  if(from&&from!==to&&!opts.instant){ try{ xaPagesOpen(to); }catch(e){} try{ xaSlideHole(to,from.id); }catch(e){} }
   if(from&&from!==to){ from.frame.classList.remove("on"); from.frame.classList.add("leaving");
     _fadeT=setTimeout(()=>{ from.frame.classList.remove("leaving"); },opts.instant?0:380); }
   try{ localStorage.setItem(MODE_KEY,to.tool); }catch(e){}

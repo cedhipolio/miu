@@ -132,7 +132,7 @@ function docInfo(t){
    that is none of the three is just "MIU". The file name stays on the tab's tooltip. */
 const EMPTY={miu:"MIU",rfds:"RFDS"};
 function tabTitle(t,d){
-  const w=d.defaultView, site=((d.getElementById("s_site")||{}).value||"").trim().toUpperCase();
+  const w=d.defaultView, site=(t._xaSame===true&&NAMING.site?String(NAMING.site).toUpperCase():"")||(t._xaEdit&&t._xaEdit.site)||(t._xaParsed&&t._xaParsed.site)||((d.getElementById("s_site")||{}).value||"").trim().toUpperCase();
   let kind="";
   try{
     if(t.tool==="miu"){ kind=(typeof w.miuDocKind==="function"&&w.miuDocKind())||""; }
@@ -142,6 +142,9 @@ function tabTitle(t,d){
       kind=/PRELIM/i.test(s)?"Preliminary RFDS":/FINAL/i.test(s)?"Final RFDS":"RFDS";
     }
   }catch(e){}
+  /* v1.124 — a file named in the site format says what it is (PM201 / DE128 / AE202) when the pages have not */
+  if((!kind||kind==="RFDS")&&t._xaParsed){ const c=(t._xaParsed.title.match(/^([A-Z]{2}\d{3})\b/i)||[])[1];
+    const k=c&&({PM201:"RFDS",DE128:"Mount Analysis",AE202:"Construction Drawings"})[c.toUpperCase()]; if(k&&!(kind==="RFDS"&&k==="RFDS"))kind=k; }
   if(!kind)return EMPTY[t.tool];
   return site&&site.length<=24?kind+" · "+site:kind;
 }
@@ -168,27 +171,27 @@ function stripInto(t,list,left){
   const d=tdoc(t); if(!d||!d.body)return;
   let bar=d.getElementById("modeTabs");
   if(!bar){ bar=d.createElement("div"); bar.id="modeTabs"; bar.setAttribute("role","tablist"); bar.setAttribute("aria-label","Open tabs"); d.body.appendChild(bar); }
+  try{ xaThemeWatch(d); }catch(e){}
+  try{ xaRailWatch(d); }catch(e){}
+  try{ xaHBar(d); }catch(e){}
   const logb=d.getElementById("logBtn"), lr=logb&&logb.getBoundingClientRect();
   const cs=logb&&d.defaultView.getComputedStyle(logb);
   const dressPill=b=>{ if(cs)PILL.forEach(p=>{ try{ b.style[p]=cs[p]; }catch(e){} }); };
+  /* v1.120 — Ced: "instead of ovals, make the bottom of the ui opaque with the current tab name not filled,
+     still with rounded corner. kind of reminiscent of folders." The strip is a BAND in the ribbon's own
+     surface, made opaque over the page; the tabs are labels on it, and the tab you are in is cut out of it
+     in the page's colour — open at the top into the document, like a folder's tab. */
+  bar.classList.add("band");
   bar.innerHTML="";
-  const many=list.length>1;
-  if(many)list.forEach(x=>{
+  list.forEach(x=>{
     const on=x.id===t.id;
     const b=d.createElement("button"); b.type="button"; b.className="mtab"+(on?" on":""); b.dataset.tool=x.tool; b.dataset.tab=x.id;
     /* v1.102 — a tab this strip has not shown before slides in */
     d.__wsSeen=d.__wsSeen||new Set(); if(d.__wsSeen.size&&!d.__wsSeen.has(x.id))b.classList.add("enter"); d.__wsSeen.add(x.id);
     b.setAttribute("role","tab"); b.setAttribute("aria-selected",on?"true":"false");
     b.title=NAME[x.tool]+" — "+x.title+(x.name!==NAME[x.tool]?"\n"+x.name:"");
-    b.innerHTML='<i></i><b></b><span class="mx" role="button" aria-label="Close tab" title="Close tab">×</span>';
+    b.innerHTML='<i></i><b></b><span class="mx" role="button" aria-label="Close tab" title="Close tab"></span>';
     b.querySelector("b").textContent=x.title;
-    dressPill(b);
-    /* the tool's tone over the pill's own surface — stronger on the tab you are in */
-    if(cs)b.style.background="color-mix(in srgb, var(--tone) "+(on?"30%":"18%")+", "+cs.backgroundColor+")";
-    /* neumorphism, as the rest of the chrome (6fi): every tab is raised like the log pill it copies, and
-       the tab you are in is pressed in — the same light and shade, turned inward */
-    if(on)b.style.boxShadow="inset var(--emb-id,2px) var(--emb-id,2px) var(--emb-ib,4px) var(--emb-page-lo, var(--emb-lo, rgba(0,0,0,.35))),"+
-      "inset calc(var(--emb-id,2px) * -1) calc(var(--emb-id,2px) * -1) var(--emb-ib,4px) var(--emb-page-hi, var(--emb-hi, rgba(255,255,255,.06)))";
     b.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation();
       if(ev.target.closest(".mx"))return closeTab(x.id);
       if(!on)activate(x.id); });
@@ -196,8 +199,7 @@ function stripInto(t,list,left){
     bar.appendChild(b);
   });
   const p=d.createElement("button"); p.type="button"; p.className="mtab mplus"; p.innerHTML="<b>+</b>";
-  p.title="New tab — Mark It Up or RFDS"; p.setAttribute("aria-label","New tab"); dressPill(p);
-  p.style.paddingLeft=p.style.paddingRight="0"; if(lr)p.style.width=Math.round(lr.height)+"px";
+  p.title="New tab — Mark It Up or RFDS"; p.setAttribute("aria-label","New tab");
   p.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation();
     if(d.getElementById("modeMenu"))closeMenu(); else openMenu(d,p); });
   bar.appendChild(p);
@@ -205,9 +207,9 @@ function stripInto(t,list,left){
   const nDocs=list.filter(x=>x.has).length;
   if(nDocs>=2){
     const xa=d.createElement("button"); xa.type="button"; xa.className="mtab mxa";
-    xa.innerHTML='<b>\u2913 Export all</b>'; xa.title="Review every redlined page in the "+nDocs+" open documents, then save them all";
-    xa.setAttribute("aria-label","Export all"); dressPill(xa);
-    if(cs)xa.style.background="color-mix(in srgb, #3d7bfd 26%, "+cs.backgroundColor+")";
+    /* v1.122 — its own button after "+", the icon alone (Ced: "no need to add the export all words") */
+    xa.innerHTML='<i class="xai"></i>'; xa.title="Export all — review every redlined page in the "+nDocs+" open documents, then save them all";
+    xa.setAttribute("aria-label","Export all");
     xa.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); if(XA.on)exportAllClose(); else exportAllOpen(); });
     bar.appendChild(xa);
   }
@@ -221,27 +223,216 @@ function stripInto(t,list,left){
    And nothing may cover it: it sits above the selection bar, the pager and the notices, which are lifted
    clear of it (--ws-lift, CHILD_CSS) while it is on screen. */
 function placeStrip(d,left){
-  const bar=d&&d.getElementById("modeTabs"), logb=d&&d.getElementById("logBtn"); if(!bar)return;
-  const lr=logb&&logb.getBoundingClientRect();
-  if(lr&&lr.width){
-    const cs=d.defaultView.getComputedStyle(logb);
-    /* v87 — Ced: "the shadows are also not showing well on tabs". The strip scrolls sideways when there
-       are many tabs, so it clips — and it was exactly a pill high, which cut every tab's shadow off at
-       its edges. It now carries a margin of room on every side (PADX/PADY) for the shadow to fall into,
-       and is moved out by the same amount so the pills themselves stay on the log pill's line. */
-    const PADX=14, PADY=12;
-    const lx=(left!=null?left:Math.round(lr.right+8)), by=parseFloat(cs.bottom)||12;
-    const L=(lx-PADX)+"px", B=(by-PADY)+"px", H=(Math.round(lr.height)+PADY*2)+"px";
-    if(bar.style.padding!==PADY+"px "+PADX+"px")bar.style.padding=PADY+"px "+PADX+"px";
-    if(bar.style.left!==L)bar.style.left=L;
-    if(bar.style.bottom!==B)bar.style.bottom=B;
-    if(bar.style.height!==H)bar.style.height=H;
-    const mw="calc(100vw - "+(lx+16-PADX)+"px)"; if(bar.style.maxWidth!==mw)bar.style.maxWidth=mw;
-    /* how far a bottom-docked bar has to rise to clear the strip: the strip's top, from the window's foot */
-    const lift=by+lr.height+8;
-    d.documentElement.style.setProperty("--ws-lift",lift+"px");
-  } else { bar.style.left="96px"; bar.style.bottom="12px"; }
+  const bar=d&&d.getElementById("modeTabs"); if(!bar)return;
+  /* v1.121 — Ced: "it should extend to the end of the lower part of ui. the selected tab should have no fill,
+     but make it have a dark background fading out so the text is still visible." The band spans the whole
+     foot of the window, flush to its edges; the tabs start right of the page list. Its surface is drawn as
+     a picture with the selected tab's shape cut OUT of it, so that tab is a window onto the page itself. */
+  const H=40, L="12px";
+  /* v1.122 — Ced: "match the color of the tabs with the color of themes and the majority of ui color. match
+     the color of the page list and ribbon." The band takes the page list's own surface (the ribbon wears the
+     same), laid opaque over the page, and is re-read every tick, so a theme or day/night change follows. */
+  try{
+    const w=d.defaultView, src=d.getElementById("rail")||d.getElementById("toolbar")||d.getElementById("miniBar");
+    const page=xaSolid(w.getComputedStyle(d.body).backgroundColor)||xaSolid(w.getComputedStyle(d.documentElement).backgroundColor)||[18,19,22];
+    const scs=src&&w.getComputedStyle(src);
+    const bandC=xaBlend(scs&&scs.backgroundColor,page);
+    if(bar.style.getPropertyValue("--band")!==bandC)bar.style.setProperty("--band",bandC);
+    if(d.documentElement.style.getPropertyValue("--ws-band")!==bandC)d.documentElement.style.setProperty("--ws-band",bandC);
+    const pc="rgb("+page.join(",")+")"; if(bar.style.getPropertyValue("--band-page")!==pc)bar.style.setProperty("--band-page",pc);
+    const ink=(scs&&scs.color)||"#e8e9ec"; if(bar.style.getPropertyValue("--band-ink")!==ink)bar.style.setProperty("--band-ink",ink);
+    /* v1.124 — the selected name wears the band's own colour; its glow and the soft pill behind it take the
+       opposite one, so it reads on any page */
+    const bc=xaSolid(bandC)||[36,38,44], lum=(.2126*bc[0]+.7152*bc[1]+.0722*bc[2])/255, glow=lum>.5?"0,0,0":"255,255,255";
+    if(bar.style.getPropertyValue("--band-glow")!==glow)bar.style.setProperty("--band-glow",glow);
+  }catch(e){}
+  if(bar.style.left!=="0px")bar.style.left="0px";
+  if(bar.style.right!=="0px")bar.style.right="0px";
+  if(bar.style.bottom!=="0px")bar.style.bottom="0px";
+  if(bar.style.height!==H+"px")bar.style.height=H+"px";
+  /* v1.124 — Ced: "the tab is also not centered". The document tabs themselves sit in the middle of the window;
+     "+" and Export all hang off to their right. The left padding takes the extras' width, so the centred group
+     is shifted by exactly half of it. */
+  { let E=0; const ex=bar.querySelectorAll(".mtab.mplus,.mtab.mxa"), docs=bar.querySelectorAll(".mtab[data-tab]");
+    if(ex.length&&docs.length)E=Math.max(0,ex[ex.length-1].getBoundingClientRect().right-docs[docs.length-1].getBoundingClientRect().right);
+    const PL=(12+Math.round(E))+"px";
+    if(bar.style.paddingLeft!==PL)bar.style.paddingLeft=PL;
+    if(bar.style.paddingRight!==L)bar.style.paddingRight=L; }
+  bar.style.maxWidth="";
+  d.documentElement.style.setProperty("--ws-lift",(H+8)+"px");
   d.documentElement.classList.toggle("ws-tabs",!bar.hidden&&bar.childElementCount>0);
+  try{
+    if(!bar.__sliding){
+      const on=bar.querySelector(".mtab.on");
+      if(on)xaBandPaint(bar,on.offsetLeft-bar.scrollLeft,on.offsetWidth,on.offsetHeight||34);
+      else xaBandPaint(bar,null,0,0);
+    }
+  }catch(e){}
+  try{ xaRailFit(d); }catch(e){}
+  try{ xaHUpdate(d); }catch(e){}
+  try{ xaBanner(d); }catch(e){}
+}
+/* v1.125 — Ced: "the log icon still hides when scrolling up". With the ribbon back in view the browser slides
+   the page list down with it (anchor scroll compensation) but keeps its full height, so the list ran past the
+   band and took the log off-screen. The list is fitted between its top and the band every scroll frame, and
+   the log can never sit lower than the band's top. */
+const XA_FOOT=50;   /* band 40 + the 10px indent used on every side */
+function xaRailFit(d){
+  const rl=d.getElementById("rail"), lg=d.getElementById("logBtn"), w=d.defaultView;
+  let rr=rl&&rl.getBoundingClientRect();
+  const vis=rr&&rr.width>0&&w.getComputedStyle(rl).display!=="none";
+  let fade=d.getElementById("miuRailFade");
+  const bar=d.getElementById("modeTabs"), band=bar&&!bar.hidden&&bar.childElementCount>0;
+  if(vis&&band){
+    const want=Math.max(90,Math.round(w.innerHeight-XA_FOOT-rr.top));
+    if(Math.abs(rr.height-want)>.5||rl.style.getPropertyValue("bottom")!=="auto"){
+      rl.style.setProperty("height",want+"px","important"); rl.style.setProperty("bottom","auto","important");
+      rr=rl.getBoundingClientRect(); }
+  } else if(rl&&rl.style.getPropertyValue("bottom")==="auto"){ rl.style.removeProperty("height"); rl.style.removeProperty("bottom"); }
+  if(lg&&vis){
+    const floor=band?XA_FOOT:12, footY=Math.min(rr.bottom,w.innerHeight-floor);
+    const lx=Math.round(rr.left+(rr.width-40)/2)+"px", ly=Math.round(Math.max(floor+10,w.innerHeight-footY+10))+"px";
+    if(lg.style.left!==lx)lg.style.setProperty("left",lx,"important");
+    if(lg.style.bottom!==ly)lg.style.setProperty("bottom",ly,"important");
+    /* v1.121 — the list runs on under the log and fades into the list's own surface */
+    if(!fade){ fade=d.createElement("div"); fade.id="miuRailFade"; d.body.appendChild(fade); }
+    const rcs=w.getComputedStyle(rl), bg=rcs.backgroundColor||"transparent", fs=fade.style;
+    fs.left=Math.round(rr.left+1)+"px"; fs.width=Math.max(0,Math.round(rr.width-2))+"px";
+    fs.bottom=Math.round(w.innerHeight-footY+1)+"px";
+    fs.borderBottomLeftRadius=rcs.borderBottomLeftRadius; fs.borderBottomRightRadius=rcs.borderBottomRightRadius;
+    fs.background="linear-gradient(to bottom,transparent,"+bg+" 78%)"; fs.display="";
+  } else if(!rl||w.getComputedStyle(rl).display==="none"&&!d.body.classList.contains("railon")&&!d.documentElement.classList.contains("nodoc")){
+    /* v1.124 — only when the page list is really gone; a list that blinks while it re-renders keeps the log */
+    if(lg){ lg.style.removeProperty("left"); lg.style.removeProperty("bottom"); }
+    if(fade)fade.style.display="none";
+  }
+}
+/* the band's surface: one picture, the selected tab's shape cut out of it */
+function xaBandPaint(bar,x,w,th){
+  const W=bar.clientWidth, H=bar.clientHeight||40, band=bar.style.getPropertyValue("--band")||"rgb(36,38,44)", r=10;
+  let hole="";
+  if(x!=null&&w>0&&x+w>0&&x<W){ x=Math.round(x*10)/10; w=Math.round(w*10)/10;
+    hole=`M${x-r} 0A${r} ${r} 0 0 1 ${x} ${r}L${x} ${th-r}A${r} ${r} 0 0 0 ${x+r} ${th}L${x+w-r} ${th}A${r} ${r} 0 0 0 ${x+w} ${th-r}L${x+w} ${r}A${r} ${r} 0 0 1 ${x+w+r} 0Z`; }
+  const key=W+"|"+H+"|"+band+"|"+hole;
+  if(bar.dataset.bgKey===key)return;
+  bar.dataset.bgKey=key;
+  /* v1.126 — "make the end of the tabs on left and right rounded": the band's two ends are rounded at the top */
+  const R=14;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><path fill="${band}" fill-rule="evenodd" d="M0 ${R}A${R} ${R} 0 0 1 ${R} 0H${W-R}A${R} ${R} 0 0 1 ${W} ${R}V${H}H0Z${hole}"/></svg>`;
+  /* v1.128 — the fade is part of the band's background, the same all along it, so it does not change shape or
+     jump when the cut-out moves from tab to tab */
+  bar.style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'"),linear-gradient(to top,color-mix(in srgb,'+band+' 55%,transparent) 15%,color-mix(in srgb,'+band+' 22%,transparent) 55%,transparent 100%)';
+}
+/* v1.123 — Ced: "the transfer of tabs is more like a drag to that tab, like sliding action". In the tab you
+   arrive at, the cut-out travels from the tab you left to this one. */
+function xaSlideHole(t,fromId){
+  const d=tdoc(t), bar=d&&d.getElementById("modeTabs"); if(!bar||!fromId)return;
+  const a=bar.querySelector('.mtab[data-tab="'+fromId+'"]'), b=bar.querySelector(".mtab.on"); if(!a||!b||a===b)return;
+  const w=d.defaultView, x0=a.offsetLeft-bar.scrollLeft, w0=a.offsetWidth, x1=b.offsetLeft-bar.scrollLeft, w1=b.offsetWidth, th=b.offsetHeight||34;
+  if(w.matchMedia&&w.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const T=300, t0=w.performance.now(), ease=k=>1-Math.pow(1-k,3);
+  bar.__sliding=true; bar.classList.add("sliding");
+  const step=now=>{
+    const k=Math.min(1,(now-t0)/T), e=ease(k);
+    xaBandPaint(bar,x0+(x1-x0)*e,w0+(w1-w0)*e,th);
+    if(k<1)w.requestAnimationFrame(step);
+    else { bar.__sliding=false; bar.classList.remove("sliding"); placeStrip(d,bar.dataset.left?+bar.dataset.left:null); }
+  };
+  xaBandPaint(bar,x0,w0,th);
+  w.requestAnimationFrame(step);
+}
+/* v1.123 — "the animation should only be on the pdfs and not the entire ui": the pages of the tab you arrive
+   at open like a folder, hinged at the bottom of what you can see; the ribbon and the rest stay still. */
+function xaPagesOpen(t){
+  const d=tdoc(t); if(!d)return;
+  const w=d.defaultView, pg=d.getElementById("pages"); if(!pg)return;
+  if(w.matchMedia&&w.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const se=d.scrollingElement||d.documentElement;
+  const r=pg.getBoundingClientRect();
+  pg.style.transformOrigin="50% "+Math.round(w.innerHeight-r.top)+"px";
+  d.documentElement.classList.remove("ws-folder"); void pg.offsetWidth;
+  d.documentElement.classList.add("ws-folder");
+  clearTimeout(pg.__wsFolderT);
+  pg.__wsFolderT=setTimeout(()=>{ d.documentElement.classList.remove("ws-folder"); pg.style.transformOrigin=""; },340);
+}
+/* v1.128 — the horizontal slider above the tabs. It follows whichever element scrolls sideways (the page, or
+   the pages column) and drives it back: drag the thumb, or click the track to jump. */
+function xaHScroller(d){
+  const w=d.defaultView, c=[d.scrollingElement,d.getElementById("pages"),d.querySelector(".wrap")];
+  for(const e of c){ if(!e)continue; if(e.scrollWidth-e.clientWidth>1&&(e===d.scrollingElement||/auto|scroll/.test(w.getComputedStyle(e).overflowX)))return e; }
+  return null;
+}
+function xaHUpdate(d){
+  const hb=d.getElementById("miuHBar"); if(!hb)return;
+  const sc=xaHScroller(d), band=d.documentElement.classList.contains("ws-tabs");
+  if(!sc||!band){ hb.classList.remove("on"); hb.__sc=null; return; }
+  hb.__sc=sc; hb.classList.add("on");
+  const rl=d.getElementById("rail"), rr=rl&&rl.getBoundingClientRect(), w=d.defaultView;
+  const L=(rr&&rr.width>0&&w.getComputedStyle(rl).display!=="none")?Math.round(rr.right+10):10;
+  if(hb.style.left!==L+"px")hb.style.left=L+"px";
+  const T=hb.clientWidth, vis=sc.clientWidth, tot=sc.scrollWidth, max=tot-vis;
+  const tw=Math.max(28,Math.round(T*vis/tot)), x=max>0?Math.round((T-tw)*sc.scrollLeft/max):0;
+  const th=hb.firstChild; th.style.width=tw+"px"; th.style.transform="translateX("+x+"px)";
+}
+function xaHBar(d){
+  if(!d||d.getElementById("miuHBar"))return;
+  const w=d.defaultView, hb=d.createElement("div"); hb.id="miuHBar"; hb.appendChild(d.createElement("i")); d.body.appendChild(hb);
+  let q=0; const up=()=>{ if(q)return; q=w.requestAnimationFrame(()=>{ q=0; try{ xaHUpdate(d); }catch(e){} }); };
+  w.addEventListener("scroll",up,{passive:true,capture:true}); w.addEventListener("resize",up);
+  if(w.ResizeObserver){ const ro=new w.ResizeObserver(up); ro.observe(d.documentElement); const pg=d.getElementById("pages"); if(pg)ro.observe(pg); }
+  const th=hb.firstChild;
+  th.addEventListener("pointerdown",e=>{ const sc=hb.__sc; if(!sc)return; e.preventDefault(); e.stopPropagation();
+    th.setPointerCapture(e.pointerId); hb.classList.add("drag");
+    const x0=e.clientX, s0=sc.scrollLeft, T=hb.clientWidth, tw=th.offsetWidth, max=sc.scrollWidth-sc.clientWidth;
+    const mv=ev=>{ sc.scrollLeft=s0+(ev.clientX-x0)*(max/Math.max(1,T-tw)); };
+    const end=()=>{ hb.classList.remove("drag"); th.removeEventListener("pointermove",mv); th.removeEventListener("pointerup",end); th.removeEventListener("pointercancel",end); };
+    th.addEventListener("pointermove",mv); th.addEventListener("pointerup",end); th.addEventListener("pointercancel",end); });
+  hb.addEventListener("pointerdown",e=>{ if(e.target!==hb)return; const sc=hb.__sc; if(!sc)return; e.preventDefault();
+    const r=hb.getBoundingClientRect(), tw=th.offsetWidth, k=(e.clientX-r.left-tw/2)/Math.max(1,r.width-tw);
+    sc.scrollTo({left:Math.max(0,Math.min(1,k))*(sc.scrollWidth-sc.clientWidth),behavior:"smooth"}); });
+  up();
+}
+/* v1.124 — "always make the size of the page list consistent and the log too": the log and the fade follow the
+   page list the moment it moves or resizes (rAF-coalesced), instead of up to a poll later */
+function xaRailWatch(d){
+  if(!d||d.__xaRailWatch)return; const w=d.defaultView; if(!w.ResizeObserver)return;
+  const rl=d.getElementById("rail"); if(!rl)return; d.__xaRailWatch=true;
+  let q=0; const go=()=>{ if(q)return; q=w.requestAnimationFrame(()=>{ q=0; const b=d.getElementById("modeTabs"); if(b)placeStrip(d,b.dataset.left?+b.dataset.left:null); }); };
+  new w.ResizeObserver(go).observe(rl);
+  new w.MutationObserver(go).observe(rl,{attributes:true,attributeFilter:["class"]});
+  const bsig=()=>[...d.body.classList].filter(c=>/^(railon|ribbon|chrome|markson)/.test(c)).sort().join(" ");
+  let lastB=bsig();
+  new w.MutationObserver(()=>{ const b=bsig(); if(b!==lastB){ lastB=b; go(); } }).observe(d.body,{attributes:true,attributeFilter:["class"]});
+  w.addEventListener("resize",go);
+  let qs=0; const fit=()=>{ if(qs)return; qs=w.requestAnimationFrame(()=>{ qs=0; try{ xaRailFit(d); }catch(e){} }); };
+  w.addEventListener("scroll",fit,{passive:true,capture:true});
+  w.addEventListener("wheel",fit,{passive:true});
+}
+/* v1.123 — "make sure changing colors of tabs is the same rate and fast as the rest of the ui". A change of
+   theme or day / night repaints the band at once and follows the UI's own colour transition frame by frame,
+   instead of waiting for the next poll. */
+function xaThemeWatch(d){
+  if(!d||d.__xaThemeWatch)return; d.__xaThemeWatch=true;
+  const w=d.defaultView;
+  /* v1.124 — only the classes that change colours (day/night, palette); the body's classes churn on every
+     scroll and hover, and following those made clicks and tab switches lag */
+  const sig=()=>[...d.documentElement.classList].filter(c=>/^(light|dark|pal-|theme)/.test(c)).sort().join(" ");
+  let last=sig(), until=0;
+  const pulse=()=>{ until=w.performance.now()+420;
+    const tick=()=>{ const b=d.getElementById("modeTabs"); if(b)placeStrip(d,b.dataset.left?+b.dataset.left:null);
+      if(w.performance.now()<until)w.requestAnimationFrame(tick); };
+    w.requestAnimationFrame(tick); };
+  const mo=new w.MutationObserver(()=>{ const s2=sig(); if(s2!==last){ last=s2; pulse(); } });
+  mo.observe(d.documentElement,{attributes:true,attributeFilter:["class"]});
+}
+/* colours for the band: a computed colour as [r,g,b], and a translucent surface laid over the page */
+function xaSolid(c){ const m=String(c||"").match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/);
+  if(!m)return null; const a=m[4]==null?1:+m[4]; if(a<0.05)return null; return [+m[1],+m[2],+m[3]]; }
+function xaBlend(c,page){
+  const m=String(c||"").match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/);
+  if(!m)return "rgb("+page.map(v=>Math.round(v+(v<128?14:-14))).join(",")+")";
+  const a=m[4]==null?1:+m[4];
+  return "rgb("+[1,2,3].map((k,i)=>Math.round((+m[k])*a+page[i]*(1-a))).join(",")+")";
 }
 /* =================================================================================================
    v94 — THE DOCUMENT GOES TO ITS TOOL. Ced: "auto read the pdf, if it is an rfds, auto change to rfds,
@@ -414,6 +605,7 @@ async function routeTo(src,want,h,key){
 }
 let _sig="", _asig="";
 function renderTabs(force){
+  try{ xaLearnNames(); }catch(e){}
   const L=live();
   const list=WS.tabs.map(t=>{ const i=docInfo(t); return {id:t.id,tool:t.tool,name:i?i.name:NAME[t.tool],title:i?i.title:EMPTY[t.tool],has:!!(i&&t.ready)}; });
   const sig=JSON.stringify(list)+"|"+WS.active+"|"+L.map(t=>{ const d=tdoc(t); return d.documentElement.className+"/"+d.body.className; }).join(",")+"|"+innerWidth+"x"+innerHeight;
@@ -433,13 +625,19 @@ function renderTabs(force){
   const changed=_asig!==""&&asig!==_asig; _asig=asig;
   if(changed&&!force){ alignAll(); setTimeout(()=>{ try{ alignAll(); }catch(e){} },500); }
   /* one spot in every tab: right of the widest log pill, so the strip never shifts by a pixel */
-  const left=Math.round(Math.max(0,...L.map(t=>{ const l=tdoc(t).getElementById("logBtn"); const r=l&&l.getBoundingClientRect(); return r&&r.width?r.right:0; })))+8;
+  /* v1.120 — the band starts right of the page list when it is on screen (the log lives in it now), else right
+     of the log button */
+  const left=Math.round(Math.max(0,...L.map(t=>{ const d=tdoc(t), rl=d.getElementById("rail"), l=d.getElementById("logBtn");
+    const rr=rl&&rl.getBoundingClientRect(); if(rr&&rr.width>0&&d.defaultView.getComputedStyle(rl).display!=="none")return rr.right;
+    const r=l&&l.getBoundingClientRect(); return r&&r.width?r.right:0; })))+8;
   L.forEach(t=>stripInto(t,list,left));
   /* and each tab as wide in one copy as in every other */
   try{
     const rows=L.map(t=>[...tdoc(t).querySelectorAll("#modeTabs .mtab:not(.mplus):not(.mxa)")]);
     (rows[0]||[]).forEach((_,i)=>{ const W=Math.ceil(Math.max(...rows.map(r=>r[i]?r[i].getBoundingClientRect().width:0)));
       rows.forEach(r=>{ if(r[i]){ r[i].style.width=W+"px"; } }); });
+    /* the cut-out follows the tabs as soon as their widths settle, not at the next tick */
+    L.forEach(t=>{ const d=tdoc(t), b=d&&d.getElementById("modeTabs"); if(b)placeStrip(d,b.dataset.left?+b.dataset.left:null); });
   }catch(e){}
 }
 
@@ -618,10 +816,15 @@ async function start(){
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden")sessionSync(false); });
   /* v1.102 — once the first tab is up and idle, a spare of each tool is booted behind it */
   setTimeout(()=>{ warmSpare(t.tool==="rfds"?"miu":"rfds"); warmSpare(t.tool); },2500);
-  setInterval(()=>{ try{ renderTabs(false); live().forEach(t=>{ const d=tdoc(t), b=d&&d.getElementById("modeTabs");
-    if(b)placeStrip(d,b.dataset.left?+b.dataset.left:null); }); }catch(e){} },700);
+  /* v1.124 — the tick lays out only the tab in front (hidden tabs are laid out when you switch to them), and
+     skips while the window is hidden: less work between your clicks */
+  setInterval(()=>{ if(document.hidden)return; try{ renderTabs(false); const t=byId(WS.active); const d=t&&tdoc(t), b=d&&d.getElementById("modeTabs");
+    if(b)placeStrip(d,b.dataset.left?+b.dataset.left:null); }catch(e){} },700);
   window.MIU_WS={tabs:()=>WS.tabs.map(t=>({id:t.id,tool:t.tool,ready:t.ready,active:t.id===WS.active,name:(docInfo(t)||{}).name||null,title:(docInfo(t)||{title:EMPTY[t.tool]}).title})),
-    open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active};
+    open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active,
+    /* v1.120 — the session's site / location / site ID, and the name a tab's export takes from them */
+    nameFor:id=>{ try{ xaLearnNames(); return nameFor(id); }catch(e){ return null; } },
+    naming:v=>{ if(v&&typeof v==="object")["site","loc","id"].forEach(k=>{ if(v[k]!=null)NAMING[k]=String(v[k]); }); return Object.assign({},NAMING); }};
   return true;
 }
 window.MIU_WS_START=start;

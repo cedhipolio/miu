@@ -31,7 +31,13 @@ const NAME={miu:"Mark It Up",rfds:"RFDS"};
 const log=(...a)=>{ try{ console.info("[workspace]",...a); }catch(e){} };
 
 /* ---- what goes into every tab --------------------------------------------------------------------- */
-const CHILD_CSS=`@@CSS_PART@@
+const CHILD_CSS=`
+@@FONTS_CSS@@
+/* v1.128 — Ced: "make the fonts of the UI inter and poppins". Inter for the interface, Poppins for headings
+   and the ribbon's group labels; the marks on the PDF keep their own fonts. */
+:root:root{--sans:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif!important}
+html body .grp::before,html body .tp-title,html body .railhdr,#miuXa .xa-hd b,#miuSiteAsk h4,html body h1,html body h2,html body h3,html body h4{font-family:"Poppins","Inter",sans-serif!important}
+@@CSS_PART@@
 /* ---- v1.114: lighter to draw, the same look. Ced: "most of the time, the tool lags. if it was because of
    the neumorphism, make it less but retain the design language". Measured idle (two documents open, nothing
    touched): 15% of the CPU and 578 style passes in 10 s. The heavy parts were a glow animation that never
@@ -95,6 +101,128 @@ html.ws-tabs #miuNotice,html.ws-tabs #miuPrevNote,html.ws-tabs #miuEditNote{bott
 #modeMenu button[data-tool] i{background:var(--tone)}
 #modeTabs .mtab.mplus{justify-content:center;flex:none}
 #modeTabs .mtab.mplus b{font-size:15px;line-height:1;max-width:none}
+/* ---- v1.120 — the strip is a band: opaque along the foot, the tab you are in cut out of it like a folder's tab ---- */
+#modeTabs.band{gap:2px;align-items:flex-start;justify-content:flex-start;padding:0 12px;border-radius:0;overflow-y:visible;
+  background-color:transparent;background-repeat:no-repeat;background-position:0 0;color:var(--band-ink,#e8e9ec);
+  filter:drop-shadow(0 -1px 10px rgba(0,0,0,.32));scrollbar-width:thin;scrollbar-color:var(--accent,#3d7bfd) transparent}
+/* v1.122 — the tabs sit in the middle of the band (auto margins centre them and still let a long row scroll) */
+#modeTabs.band>:first-child{margin-left:auto!important}
+#modeTabs.band>:last-child{margin-right:auto!important}
+#modeTabs.band::-webkit-scrollbar{display:block;height:5px}
+#modeTabs.band::-webkit-scrollbar-thumb{background:var(--accent,#3d7bfd);border-radius:999px}
+#modeTabs.band .mtab{height:34px;padding:0 14px;border:0!important;border-radius:0 0 10px 10px;background:transparent;color:inherit;isolation:isolate;
+  box-shadow:none!important;outline:none!important;opacity:.7;font:600 11px/1 "Inter",var(--sans,system-ui,sans-serif);letter-spacing:.005em;font-stretch:condensed;text-transform:uppercase;box-sizing:border-box;
+  transition:opacity .18s ease,color .18s ease,background-color .18s ease}
+/* v1.124 — Ced: "instead of the tab color when hovering to tabs not open, make it texts glowing" */
+#modeTabs.band .mtab[data-tab]:not(.on):hover{opacity:1;background:transparent!important;color:var(--accent,#3d7bfd)!important;
+  text-shadow:0 0 4px color-mix(in srgb,var(--accent,#3d7bfd) 35%,transparent),0 0 10px color-mix(in srgb,var(--accent,#3d7bfd) 18%,transparent)}
+#modeTabs.band .mtab[data-tab]:not(.on):hover i,#modeTabs.band .mtab[data-tab]:not(.on):hover .mx{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent,#3d7bfd) 45%,transparent))}
+/* v1.122 — the selected tab has no fill (the band is cut away there). Its name sits on a soft shadow that
+   rises from the band through the lower half only, reaching into the tab's flared corners — dark at night,
+   light by day (Ced: "the fade should only be on the lower half, and make it as if it was a shadow of the tabs.
+   also, make sure the fade is also switched when in light mode"). */
+/* v1.123 — Ced: "the shadow should be at the back and not in front. it is making this two toned weird look" and
+   "make the text of the selected tab glowing with the opposite color". Nothing is laid over the page in the
+   selected tab any more; the band casts its shadow behind, into the cut-out, and the name glows. */
+/* v1.124 — Ced: "the color of the text in tab should be the same color as the tab ... what i meant with opposite
+   color is the glow ... still add the subtle faded color at the back" and "make sure the text in the tab is
+   seen and contrasty enough". The name, mark and x take the band's colour; a glow and a soft blurred pill in
+   the opposite colour sit BEHIND them, inside the tab, so the name reads over any drawing or table. */
+/* v1.126 — Ced: "restore this kind of fade but make sure it is in the back, and make the text the same color as
+   the texts of other tabs and the fade the same color as the tab". The name wears the other tabs' colour; a
+   fade in the band's own colour rises from the tab's foot BEHIND it and dies out before every edge, so there is
+   no line anywhere ("the glow in the tabs have weird ends, make them all fade out smoothly"). */
+#modeTabs.band .mtab.on{opacity:1;background:transparent;color:var(--band-ink,#e8e9ec)!important;
+  text-shadow:0 0 3px var(--band,#24262c),0 0 9px color-mix(in srgb,var(--band,#24262c) 70%,transparent)}
+/* v1.127 — "the fade must start from the bottom and then goes none at the top ... make it subtle. it is vertical
+   fade not oval" */
+/* v1.128 — "make the background fade consistent on the background and not the shape of the blank space": the
+   fade is painted once across the whole band (xaBandPaint), and the cut-out shows it like a window */
+#modeTabs.band .mtab.on::before{content:none}
+#modeTabs.band .mtab.on i,#modeTabs.band .mtab.on[data-tool] i{background:currentColor!important;
+  filter:drop-shadow(0 0 3px color-mix(in srgb,var(--band,#24262c) 85%,transparent))}
+#modeTabs.band .mtab.on .mx{opacity:1;color:var(--band-ink,#e8e9ec);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--band,#24262c) 85%,transparent))}
+/* the label clips for its ellipsis; give that clip room so a glow is never cut off square */
+#modeTabs.band .mtab b{padding:9px 12px;margin:-9px -12px}
+#modeTabs.band .mtab.on::after{content:none}
+#modeTabs.band .mtab.on b{color:inherit}
+@keyframes wsFadeIn{from{opacity:0}to{opacity:1}}
+/* v1.123 — the pages of the tab you switch to open like a folder (the hinge is set at the foot of the view) */
+/* v1.124 — lighter: a short rise and fade (2D only, so a long document is not re-drawn in 3D while you click) */
+html.ws-folder #pages{animation:wsFolderOpen .3s cubic-bezier(.16,.84,.24,1) both}
+@keyframes wsFolderOpen{0%{opacity:.25;transform:translateY(26px) scaleY(.985)}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html.ws-folder #pages{animation:none}}
+#modeTabs.band .mtab i,#modeTabs.band .mtab[data-tool] i{background:color-mix(in srgb,var(--tone,currentColor) 45%,currentColor)!important;opacity:1}
+#modeTabs.band .mtab[data-tool="miu"] i{width:12px;height:18px;opacity:1}
+#modeTabs.band .mtab[data-tool="rfds"] i{width:14px;height:14px}
+/* v1.122 — the close cross: a drawn ×, centred, red under the pointer */
+#modeTabs.band .mtab .mx{position:relative;width:18px;height:18px;margin-right:-6px;border-radius:999px;display:inline-block;opacity:.6;
+  transition:background-color .15s ease,opacity .15s ease}
+#modeTabs.band .mtab .mx::before{content:"";position:absolute;inset:0;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5.5 5.5l7 7M12.5 5.5l-7 7' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>") center/100% 100% no-repeat;
+  mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5.5 5.5l7 7M12.5 5.5l-7 7' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>") center/100% 100% no-repeat}
+#modeTabs.band .mtab .mx:hover{opacity:1;background:#e5484d!important}
+#modeTabs.band .mtab .mx:hover::before{background:#fff}
+html.ws-tabs body aside#rail{bottom:50px!important}
+#miuRailFade{position:fixed;height:72px;pointer-events:none;z-index:57}
+#modeTabs.band .mtab.mplus,#modeTabs.band .mtab.mxa{width:30px;height:30px;padding:0;margin:5px 0 0 6px;border-radius:9px;opacity:.85;justify-content:center;
+  background:color-mix(in srgb,var(--band-ink,#fff) 9%,transparent);transition:opacity .15s ease,filter .15s ease,transform .15s ease}
+#modeTabs.band .mtab.mplus:hover{opacity:1}
+/* v1.122 — Export all: its own button after "+", the export tile's look, the stacked ticks alone */
+#modeTabs.band .mtab.mxa{opacity:1;color:#fff;
+  background:linear-gradient(140deg,var(--accent-alt,var(--accent,#3d7bfd)),var(--accent,#3d7bfd) 55%,var(--accent-deep,var(--accent,#3d7bfd)))!important;
+  box-shadow:0 2px 8px rgba(0,0,0,.25),0 0 0 1px var(--accent,#3d7bfd) inset!important}
+#modeTabs.band .mtab.mxa:hover{filter:brightness(1.08);transform:translateY(-1px)}
+#modeTabs.band .mtab.mxa .xai{flex:none;width:22px;height:16px;background:#fff;
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-90 40 780 494'><path fill-opacity='.34' transform='translate(250 0) scale(.86)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/><path fill-opacity='.62' transform='translate(125 24) scale(.93)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/><path transform='translate(0 48)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-90 40 780 494'><path fill-opacity='.34' transform='translate(250 0) scale(.86)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/><path fill-opacity='.62' transform='translate(125 24) scale(.93)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/><path transform='translate(0 48)' d='M434 47 512 125 178 459 0 281 78 203 178 303Z'/></svg>") center/contain no-repeat}
+#modeTabs.band .mtab.mxa b{color:#fff}
+/* ---- v1.120 — the log is one icon, at the foot of the page list ---- */
+html body #logBtn{width:40px!important;height:40px!important;min-width:40px;padding:0!important;font-size:0!important;gap:0!important;
+  justify-content:center;border-radius:12px!important;letter-spacing:0!important}
+html body #logBtn::before,html body #logBtn::after{content:"";position:absolute;left:9px;top:9px;width:22px;height:22px;pointer-events:none}
+html body #logBtn::before{background:color-mix(in srgb,var(--accent,#3d7bfd) 50%,#fff);
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 2.8h7.6L19.2 7.4V19a2.2 2.2 0 0 1-2.2 2.2H7A2.2 2.2 0 0 1 4.8 19V5A2.2 2.2 0 0 1 7 2.8z' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 2.8h7.6L19.2 7.4V19a2.2 2.2 0 0 1-2.2 2.2H7A2.2 2.2 0 0 1 4.8 19V5A2.2 2.2 0 0 1 7 2.8z' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'/></svg>") center/contain no-repeat}
+html body #logBtn::after{background:var(--accent,#3d7bfd);
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'><path d='M8.6 8.8h4.6M8.6 12.4h6.8'/><path d='M8.9 16.4l1.9 1.9 3.9-3.9'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'><path d='M8.6 8.8h4.6M8.6 12.4h6.8'/><path d='M8.9 16.4l1.9 1.9 3.9-3.9'/></svg>") center/contain no-repeat}
+html body #logBtn #logCount{position:absolute;top:-6px;right:-7px;min-width:17px;height:17px;line-height:17px;padding:0 4px!important;box-sizing:border-box;
+  border-radius:999px!important;border:0!important;background:var(--accent,#3d7bfd)!important;color:#fff!important;font:700 10px/17px system-ui,sans-serif!important;text-align:center}
+html body.railon #logBtn,html.nodoc body #logBtn{left:20px!important;bottom:22px!important}
+html.ws-tabs body.railon #logBtn,html.ws-tabs.nodoc body #logBtn{bottom:calc(var(--ws-lift,48px) + 10px)!important}
+html body.railon aside#rail,html.nodoc body aside#rail{padding-bottom:62px!important;box-sizing:border-box}
+html body #logBtn{z-index:59!important;transition:left .2s ease,bottom .2s ease}
+/* v1.122 — everything that docks at the foot rises clear of the band (Ced: "the back to top logos are behind the ui") */
+html.ws-tabs #markR{bottom:calc(var(--ws-lift,48px) + 10px)!important}
+html.ws-tabs body.ribbonright .toolbar,html.ws-tabs body.ribbonright.chromehide .toolbar,html.ws-tabs body.ribbonright.chromehide.chromeshow .toolbar,
+html.ws-tabs #ribGrip{bottom:var(--ws-lift,48px)!important}
+html.ws-tabs #logPanel{bottom:calc(var(--ws-lift,48px) + 8px)!important}
+/* v1.124 — "no need to hide the log icon when scrolling": the log stays shown whatever the page is doing */
+html.ws-tabs body #logBtn{visibility:visible!important;opacity:1!important;transform:none!important;display:flex!important}
+/* v1.124 — the opening screen: the drop box stops above the band, and with the page list's gutter on the left
+   it keeps the same gutter on the right, so it (and its words) sit in the middle of the window */
+/* v1.125 — Ced: "the ribbon should be on both ends, with the indentation similar in spacing on both sides, with
+   page list considered. just make all the indents on all sides look the same". One 10px indent everywhere:
+   window edge → page list, page list → ribbon and drop box, their right edge → window, drop box → band. */
+html.ws-tabs.nodoc .wrap{padding-bottom:50px!important}
+html.ws-tabs.nodoc body:not(.ribbonright) .wrap{padding-left:80px!important;padding-right:10px!important;max-width:none!important}
+/* v1.124 — "apply the same slider as redline tools": the page's own scrollbars wear the tool panel's scrollbar —
+   9px, a rounded grey thumb, clear track, no arrow buttons (no scrollbar-width on these, or Chrome ignores this) */
+html::-webkit-scrollbar,body::-webkit-scrollbar,#pages::-webkit-scrollbar,.wrap::-webkit-scrollbar{width:9px;height:9px;background:var(--ws-band,var(--bg,#121316))}
+/* v1.128 — "make the slider above the tabs of the documents": the page's own horizontal bar is hidden while the
+   tabs are up, and a slider of the same look runs just above the band (#miuHBar) */
+html.ws-tabs::-webkit-scrollbar:horizontal,html.ws-tabs body::-webkit-scrollbar:horizontal,html.ws-tabs #pages::-webkit-scrollbar:horizontal,html.ws-tabs .wrap::-webkit-scrollbar:horizontal{height:0}
+#miuHBar{position:fixed;left:80px;right:10px;bottom:42px;height:7px;z-index:58;border-radius:999px;background:var(--ws-band,var(--bg,#121316));display:none;touch-action:none}
+#miuHBar.on{display:block}
+#miuHBar i{position:absolute;top:0;bottom:0;left:0;border-radius:999px;background:var(--fp-line,color-mix(in srgb,var(--ink,#888) 30%,transparent));cursor:grab;transition:background-color .15s}
+#miuHBar i:hover,#miuHBar.drag i{background:var(--accent,#3d7bfd)}
+#miuHBar.drag i{cursor:grabbing}
+/* v1.127 — "make the background of the slider the same color of the ui" */
+html::-webkit-scrollbar-track,body::-webkit-scrollbar-track,#pages::-webkit-scrollbar-track,.wrap::-webkit-scrollbar-track{background:var(--ws-band,var(--bg,#121316))}
+html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,#pages::-webkit-scrollbar-thumb,.wrap::-webkit-scrollbar-thumb{
+  background:var(--fp-line,color-mix(in srgb,var(--ink,#888) 30%,transparent));border-radius:var(--r-sm,6px);border:2px solid transparent;background-clip:padding-box}
+html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,#pages::-webkit-scrollbar-thumb:hover,.wrap::-webkit-scrollbar-thumb:hover{background-color:var(--accent,#3d7bfd)}
+html::-webkit-scrollbar-button,body::-webkit-scrollbar-button,#pages::-webkit-scrollbar-button,.wrap::-webkit-scrollbar-button{display:none;width:0;height:0}
+html::-webkit-scrollbar-corner,body::-webkit-scrollbar-corner{background:var(--ws-band,var(--bg,#121316))}
+::-webkit-scrollbar-thumb:horizontal:hover{background-color:color-mix(in srgb,var(--accent,#3d7bfd) 82%,#fff)}
 #modeMenu{position:fixed;z-index:4450;display:flex;flex-direction:column;gap:2px;padding:5px;border-radius:12px;
   background:var(--panel,#18191b);color:var(--ink,#e8e9ec);border:1px solid var(--line,#35373b);
   box-shadow:0 14px 40px rgba(0,0,0,.35);font:600 12.5px/1.2 var(--sans,system-ui,sans-serif);min-width:190px}
@@ -167,5 +295,10 @@ body>*:not(#wsHost):not(#boot){display:none!important}
 #wsHost iframe.on{opacity:1;visibility:visible}
 #wsHost iframe.leaving{visibility:visible}
 #wsHost iframe.instant{transition:none}
+/* v1.122 — Ced: "make the animation of switching tabs like opening the folder from the bottom". The arriving
+   tab swings up from its lower edge — hinged at the foot, where its tab is — while the leaving one fades. */
+/* v1.123 — the interface does not move when you switch tabs: the frames swap in a blink; only the pages of the
+   tab you arrive at animate (inside the tab, CHILD_CSS), and the band's cut-out slides across */
+#wsHost iframe{transition:opacity .12s linear}
 @media (prefers-reduced-motion:reduce){#wsHost iframe{transition:none}}
 `;
