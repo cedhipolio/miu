@@ -195,6 +195,56 @@ html.ws-tabs #markR{bottom:calc(var(--ws-lift,48px) + 10px)!important}
 html.ws-tabs body.ribbonright .toolbar,html.ws-tabs body.ribbonright.chromehide .toolbar,html.ws-tabs body.ribbonright.chromehide.chromeshow .toolbar,
 html.ws-tabs #ribGrip{bottom:var(--ws-lift,48px)!important}
 html.ws-tabs #logPanel{bottom:calc(var(--ws-lift,48px) + 8px)!important}
+/* v1.129/v1.130 — the pop-ups as one stack of cards (xaStackSync deals them). v1.130 — Ced: "remove the sliders on
+   the pop ups ... make them seamless and make the texts smaller with less line spacing. use inter fonts and
+   poppins" and "the pop ups also change looks when the animation hits". Every look is set by class (and, for the
+   first frame, by the prompts' own ids), so a card looks the same arriving, sitting and leaving; nothing scrolls
+   with a bar, though a long message still scrolls under the wheel or a finger. */
+html.ws-tabs :is(.miu-card,#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(var(--ws-lift,48px) + 22px)!important;
+  margin:0!important;width:400px!important;max-width:calc(100vw - 40px)!important;height:160px!important;min-height:0!important;max-height:none!important;
+  box-sizing:border-box!important;opacity:1!important;pointer-events:auto!important;visibility:visible!important;
+  transform:translateX(-50%) translateY(calc(var(--i,0) * -12px)) scale(calc(1 - var(--i,0) * .045))!important;transform-origin:50% 0!important;
+  transition:transform .5s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * 50ms),filter .35s ease,translate .32s cubic-bezier(.22,1,.36,1),rotate .32s cubic-bezier(.22,1,.36,1)!important;
+  touch-action:pan-y;user-select:none;-webkit-font-smoothing:antialiased;scrollbar-width:none!important}
+html.ws-tabs .miu-card *{scrollbar-width:none!important}
+html.ws-tabs .miu-card ::-webkit-scrollbar,html.ws-tabs .miu-card::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+html.ws-tabs .miu-card.swiping{transition:none!important;cursor:grabbing}
+html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk),html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{background:var(--panel,#24262c)!important;color:var(--ink,#e8e9ec)!important;
+  border:1px solid color-mix(in srgb,var(--ink,#888) 12%,transparent)!important;border-radius:16px!important;
+  box-shadow:0 16px 40px rgba(0,0,0,.30),0 1px 3px rgba(0,0,0,.18)!important;
+  padding:14px 16px 12px!important;overflow:visible!important;font:400 11.5px/1.35 "Inter",var(--sans,system-ui,sans-serif)!important;letter-spacing:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show){display:block!important;background:none!important;backdrop-filter:none!important;padding:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{overflow:visible!important;position:relative!important;width:100%!important;height:100%!important;box-sizing:border-box!important;display:flex!important;flex-direction:column!important;margin:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show) .dlg-msg{flex:1;overflow:auto;white-space:pre-wrap;opacity:.78;margin:4px 0 0!important;font:inherit!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show) .dlg-btns{display:flex!important;justify-content:flex-end;gap:6px;margin-top:8px!important;padding:0!important}
+html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk):not(#miuSiteAsk):not(.miu-ask){display:flex!important;flex-wrap:wrap;align-content:flex-start;gap:6px 10px}
+html.ws-tabs .miu-card .ds-notice-ic,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-ic{flex:0 0 20px!important;height:20px!important;border-radius:50%!important;display:grid!important;place-items:center!important;
+  font:700 12px/1 "Inter",sans-serif!important;color:#fff!important;background:#c27a12!important;margin-top:1px!important}
+html.ws-tabs .miu-card .ds-notice-body,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-body{flex:1 1 300px;display:flex;flex-direction:column;gap:3px;min-width:0;max-height:96px;overflow:auto}
+html.ws-tabs .miu-card .ds-notice-body span,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-body span{opacity:.78;color:inherit!important;font:inherit!important}
+html.ws-tabs .miu-card .ds-notice-acts,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-acts{display:flex!important;gap:6px!important;flex:1 1 100%!important;justify-content:flex-end;margin-top:auto!important;align-self:flex-end!important}
+html.ws-tabs .miu-card :is(.dlg-title,.ds-notice-body b,h4),html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk) :is(.dlg-title,.ds-notice-body b,h4){
+  font:600 13px/1.25 "Poppins","Inter",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:inherit!important;margin:0!important;padding-right:24px}
+html.ws-tabs .miu-card :is(.btn,.ds-btn,button:not(.miu-card-x):not(.x)),html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk) :is(.btn,.ds-btn,.btns button){
+  font:600 11px/1 "Inter",sans-serif!important;letter-spacing:.01em!important;text-transform:none!important;height:26px!important;min-height:26px!important;
+  padding:0 11px!important;border-radius:999px!important;box-shadow:none!important}
+html.ws-tabs .miu-card.miu-back{pointer-events:none!important;filter:brightness(.9)}
+html.ws-tabs .miu-card.miu-back>*{opacity:0;transition:opacity .3s ease}
+html.ws-tabs .miu-card:not(.miu-back)>*{opacity:1;transition:opacity .3s ease .08s}
+html.ws-tabs .miu-card[style*="--i: 3"]{opacity:0!important}
+html.ws-tabs .miu-card-x,html.ws-tabs :is(#miuSiteAsk,.miu-ask) .x{position:absolute!important;top:10px!important;right:10px!important;width:22px!important;height:22px!important;border-radius:999px!important;
+  border:0!important;background:color-mix(in srgb,var(--ink,#888) 10%,transparent)!important;color:inherit!important;font:400 15px/22px system-ui,sans-serif!important;
+  padding:0!important;cursor:pointer;opacity:.7;display:grid!important;place-items:center;transition:background-color .15s,opacity .15s,color .15s}
+html.ws-tabs .miu-card-x:hover,html.ws-tabs :is(#miuSiteAsk,.miu-ask) .x:hover{opacity:1;background:#e5484d!important;color:#fff!important}
+html.ws-tabs .miu-card[data-miu-more]:not([data-miu-more=""]):not(.miu-back)::before{content:attr(data-miu-more);position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+  padding:1px 8px;border-radius:999px;background:var(--accent,#3d7bfd);color:#fff;font:700 9.5px/15px "Inter",sans-serif;letter-spacing:.03em;box-shadow:0 2px 6px rgba(0,0,0,.22);z-index:1}
+html.ws-tabs .miu-card.miu-in{animation:miuDrop .6s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--k,0) * 80ms)}
+@keyframes miuDrop{0%{translate:0 -70px;opacity:0}100%{translate:0 0;opacity:1}}
+html.ws-tabs .miu-card.miu-ghost{animation:miuLeave .34s cubic-bezier(.55,0,.75,.3) forwards!important;transition:none!important}
+html.ws-tabs .miu-card.miu-ghost.fly{animation:miuFly .34s cubic-bezier(.4,0,.7,.4) forwards!important}
+@keyframes miuLeave{to{translate:0 60px;opacity:0}}
+@keyframes miuFly{to{translate:var(--fly,520px) 24px;rotate:var(--flyr,16deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){html.ws-tabs .miu-card{transition:none!important}html.ws-tabs .miu-card.miu-in,html.ws-tabs .miu-card.miu-ghost{animation:none!important}}
 /* v1.124 — "no need to hide the log icon when scrolling": the log stays shown whatever the page is doing */
 html.ws-tabs body #logBtn{visibility:visible!important;opacity:1!important;transform:none!important;display:flex!important}
 /* v1.124 — the opening screen: the drop box stops above the band, and with the page list's gutter on the left

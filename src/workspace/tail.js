@@ -174,6 +174,7 @@ function stripInto(t,list,left){
   try{ xaThemeWatch(d); }catch(e){}
   try{ xaRailWatch(d); }catch(e){}
   try{ xaHBar(d); }catch(e){}
+  try{ xaStackWatch(d); }catch(e){}
   const logb=d.getElementById("logBtn"), lr=logb&&logb.getBoundingClientRect();
   const cs=logb&&d.defaultView.getComputedStyle(logb);
   const dressPill=b=>{ if(cs)PILL.forEach(p=>{ try{ b.style[p]=cs[p]; }catch(e){} }); };
@@ -354,6 +355,101 @@ function xaPagesOpen(t){
   d.documentElement.classList.add("ws-folder");
   clearTimeout(pg.__wsFolderT);
   pg.__wsFolderT=setTimeout(()=>{ d.documentElement.classList.remove("ws-folder"); pg.style.transformOrigin=""; },340);
+}
+/* v1.129 — THE POP-UPS ARE ONE STACK OF CARDS. Ced: "make sure the prompts are showing one into another and not all
+   popping at once. make them all same size (like the recover, save editable, same site)" and "make them stack to
+   each other with one peeking through a bit, and have a cascading animation. user can swipe left right or hit
+   okay or x. the animation should be like the pop ups are going down."
+   Every prompt keeps its own markup and behaviour (the tool's dialog, its notices, the same-site card); this only
+   deals them: one card in front, the rest behind it peeking out above, all one size, dropping in one after
+   another. The front card can be swiped away left or right, closed with its ×, or answered; the next one comes
+   forward and the one that leaves drops away. */
+const XA_CARDS=["#dlg.show","#miuNotice.show","#miuPrevNote.show","#miuEditNote.show","#miuSiteAsk"];
+function xaCardDismiss(d,e){
+  if(!e)return;
+  if(e.id==="dlg"){ d.dispatchEvent(new d.defaultView.KeyboardEvent("keydown",{key:"Escape",bubbles:true})); return; }
+  if(e.id==="miuSiteAsk"){ const x=e.querySelector(".x"); if(x){ x.click(); return; } }
+  const g=e.querySelector(".ds-btn-ghost"); if(g){ g.click(); return; }
+  e.classList.remove("show");
+}
+function xaCardLeave(d,e){
+  try{
+    const r=e.getBoundingClientRect&&e.__xaRect; if(!r)return;
+    const g=e.cloneNode(true); g.removeAttribute("id"); g.querySelectorAll("[id]").forEach(x=>x.removeAttribute("id"));
+    g.classList.add("miu-card","miu-ghost","show"); g.classList.remove("miu-back","miu-in");
+    if(e.id==="dlg")g.classList.add("miu-dlg"); if(e.id==="miuSiteAsk")g.classList.add("miu-ask");
+    g.style.setProperty("--i","0"); g.style.zIndex="2147483001"; g.style.pointerEvents="none";
+    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*20)+"deg"); g.classList.add("fly"); }
+    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||"";
+    d.body.appendChild(g); setTimeout(()=>g.remove(),420);
+  }catch(_){}
+  e.__xaFly=0; e.style.translate=""; e.style.rotate="";
+  e.classList.remove("miu-card","miu-back","miu-in","miu-dlg"); e.style.removeProperty("--i"); e.style.zIndex="";
+  const x=e.querySelector(":scope > .miu-card-x, :scope > .dlg-box > .miu-card-x"); if(x)x.remove();
+}
+function xaCardSwipe(d,e){
+  if(e.__xaSw)return; e.__xaSw=true;
+  e.addEventListener("pointerdown",ev=>{
+    if(e.classList.contains("miu-back")||ev.button!==0)return;
+    if(ev.target.closest("button,input,select,textarea,a,label"))return;
+    const x0=ev.clientX; let dx=0, on=false;
+    const mv=m=>{ dx=m.clientX-x0; if(!on&&Math.abs(dx)>6){ on=true; e.classList.add("swiping"); try{ e.setPointerCapture(ev.pointerId); }catch(_){} }
+      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=(dx/28)+"deg"; } };
+    const up=()=>{ d.removeEventListener("pointermove",mv,true); d.removeEventListener("pointerup",up,true); d.removeEventListener("pointercancel",up,true);
+      e.classList.remove("swiping");
+      if(on&&Math.abs(dx)>90){ e.__xaFly=Math.sign(dx); xaCardDismiss(d,e); }
+      else { e.style.translate=""; e.style.rotate=""; } };
+    d.addEventListener("pointermove",mv,true); d.addEventListener("pointerup",up,true); d.addEventListener("pointercancel",up,true);
+  });
+}
+function xaStackSync(d){
+  if(!d||!d.body)return;
+  const vis=[]; XA_CARDS.forEach(q=>{ const e=d.querySelector(q); if(e&&vis.indexOf(e)<0)vis.push(e); });
+  let order=(d.__xaStack||[]).slice();
+  order.filter(e=>vis.indexOf(e)<0).forEach(e=>xaCardLeave(d,e));
+  order=order.filter(e=>vis.indexOf(e)>=0);
+  const fresh=[];
+  vis.forEach(e=>{ if(order.indexOf(e)<0){ order.push(e); fresh.push(e); } });
+  /* a question the tool is waiting on comes to the front */
+  order.sort((a,b)=>(b.id==="dlg")-(a.id==="dlg"));
+  d.__xaStack=order;
+  /* v1.130 — change only what differs: setting a class or a property that is already so still counts as a change
+     to the observer, and it fed itself */
+  const cls=(e,c,on)=>{ if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on); };
+  order.forEach((e,i)=>{
+    cls(e,"miu-card",1); cls(e,"miu-back",i>0); if(e.id==="dlg")cls(e,"miu-dlg",1); if(e.id==="miuSiteAsk")cls(e,"miu-ask",1);
+    const iv=String(Math.min(i,3)), zv=String(2147483000-i), mv=(i===0&&order.length>1)?("+"+(order.length-1)):"";
+    if(e.style.getPropertyValue("--i")!==iv)e.style.setProperty("--i",iv);
+    if(e.style.zIndex!==zv)e.style.zIndex=zv;
+    if((e.dataset.miuMore||"")!==mv)e.dataset.miuMore=mv;
+    if(!e.querySelector(".miu-card-x")&&e.id!=="miuSiteAsk"){
+      const x=d.createElement("button"); x.type="button"; x.className="miu-card-x"; x.title="Dismiss"; x.setAttribute("aria-label","Dismiss"); x.textContent="×";
+      x.onclick=ev=>{ ev.stopPropagation(); xaCardDismiss(d,e); };
+      (e.id==="dlg"?(e.querySelector(".dlg-box")||e):e).appendChild(x);
+    }
+    xaCardSwipe(d,e);
+  });
+  fresh.forEach((e,k)=>{ e.classList.remove("miu-in"); void e.offsetWidth; e.style.setProperty("--k",String(k)); e.classList.add("miu-in");
+    setTimeout(()=>e.classList.remove("miu-in"),700+k*90); });
+  requestAnimationFrame(()=>order.forEach(e=>{ try{ e.__xaRect=e.getBoundingClientRect(); }catch(_){} }));
+  if(d.documentElement.classList.contains("miu-stack")!==order.length>0)d.documentElement.classList.toggle("miu-stack",order.length>0);
+  /* and the records this pass caused are dropped, so it never answers itself */
+  (d.__xaStackObs||[]).forEach(o=>{ try{ o.takeRecords(); }catch(_){} });
+}
+function xaStackWatch(d){
+  if(!d||d.__xaStackW||!d.body)return; d.__xaStackW=true;
+  const w=d.defaultView; let q=0;
+  const go=()=>{ if(q)return; q=1; w.queueMicrotask(()=>{ q=0; try{ xaStackSync(d); }catch(e){} }); };
+  const watched=new Set(); d.__xaStackObs=[];
+  /* only a change of whether a prompt is SHOWN matters: the show class, or a prompt arriving or leaving */
+  const shown=e=>e.classList.contains("show");
+  const attach=()=>{ ["dlg","miuNotice","miuPrevNote","miuEditNote"].forEach(id=>{ const e=d.getElementById(id);
+    if(e&&!watched.has(e)){ watched.add(e); let was=shown(e);
+      const o=new w.MutationObserver(()=>{ const now=shown(e); if(now!==was){ was=now; go(); } });
+      o.observe(e,{attributes:true,attributeFilter:["class"]}); d.__xaStackObs.push(o); } }); };
+  const bo=new w.MutationObserver(recs=>{ if(recs.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!(n.classList&&n.classList.contains("miu-ghost"))))){ attach(); go(); } });
+  bo.observe(d.body,{childList:true}); d.__xaStackObs.push(bo);
+  attach(); go();
 }
 /* v1.128 — the horizontal slider above the tabs. It follows whichever element scrolls sideways (the page, or
    the pages column) and drives it back: drag the thumb, or click the track to jump. */
@@ -698,6 +794,8 @@ async function sessionSync(force){
   _sessBusy=true;
   try{
     const docs=sessionDocs();
+    /* v1.130 — an empty workspace never replaces the last session */
+    if(!docs.length)return;
     const sig=docs.map(d=>d.key+(d.active?"*":"")).join(";");
     if(sig===_sessSig&&!force)return;
     for(const d of docs){
@@ -726,10 +824,9 @@ async function sessionBoot(t0){
         "\n\nThey reopen in the tools they were in, with the redlines saved in this browser.",
       buttons:[{id:"yes",label:"Recover",primary:true},{id:"no",label:"Start fresh"}]});
   }catch(e){ go="no"; }
-  if(go!=="yes"){
-    try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); }catch(e){}
-    _sessOn=true; return;
-  }
+  /* v1.130 — "Start fresh" no longer forgets the session: it stays in this browser and is offered again after the
+     next refresh, until other documents are opened (they are then the last session) or Clear saved markings */
+  if(go!=="yes"){ _sessOn=true; return; }
   let usedFirst=false, front=null, n=0;
   const order=new Map();
   for(const d of docs){
@@ -824,6 +921,7 @@ async function start(){
     open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active,
     /* v1.120 — the session's site / location / site ID, and the name a tab's export takes from them */
     nameFor:id=>{ try{ xaLearnNames(); return nameFor(id); }catch(e){ return null; } },
+    forgetSession:async()=>{ try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); _sessStored.clear(); _sessSig=""; return true; }catch(e){ return false; } },
     naming:v=>{ if(v&&typeof v==="object")["site","loc","id"].forEach(k=>{ if(v[k]!=null)NAMING[k]=String(v[k]); }); return Object.assign({},NAMING); }};
   return true;
 }

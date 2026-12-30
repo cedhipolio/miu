@@ -229,6 +229,56 @@ html.ws-tabs #markR{bottom:calc(var(--ws-lift,48px) + 10px)!important}
 html.ws-tabs body.ribbonright .toolbar,html.ws-tabs body.ribbonright.chromehide .toolbar,html.ws-tabs body.ribbonright.chromehide.chromeshow .toolbar,
 html.ws-tabs #ribGrip{bottom:var(--ws-lift,48px)!important}
 html.ws-tabs #logPanel{bottom:calc(var(--ws-lift,48px) + 8px)!important}
+/* v1.129/v1.130 — the pop-ups as one stack of cards (xaStackSync deals them). v1.130 — Ced: "remove the sliders on
+   the pop ups ... make them seamless and make the texts smaller with less line spacing. use inter fonts and
+   poppins" and "the pop ups also change looks when the animation hits". Every look is set by class (and, for the
+   first frame, by the prompts' own ids), so a card looks the same arriving, sitting and leaving; nothing scrolls
+   with a bar, though a long message still scrolls under the wheel or a finger. */
+html.ws-tabs :is(.miu-card,#dlg.show,#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk){position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(var(--ws-lift,48px) + 22px)!important;
+  margin:0!important;width:400px!important;max-width:calc(100vw - 40px)!important;height:160px!important;min-height:0!important;max-height:none!important;
+  box-sizing:border-box!important;opacity:1!important;pointer-events:auto!important;visibility:visible!important;
+  transform:translateX(-50%) translateY(calc(var(--i,0) * -12px)) scale(calc(1 - var(--i,0) * .045))!important;transform-origin:50% 0!important;
+  transition:transform .5s cubic-bezier(.22,1,.36,1) calc(var(--i,0) * 50ms),filter .35s ease,translate .32s cubic-bezier(.22,1,.36,1),rotate .32s cubic-bezier(.22,1,.36,1)!important;
+  touch-action:pan-y;user-select:none;-webkit-font-smoothing:antialiased;scrollbar-width:none!important}
+html.ws-tabs .miu-card *{scrollbar-width:none!important}
+html.ws-tabs .miu-card ::-webkit-scrollbar,html.ws-tabs .miu-card::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+html.ws-tabs .miu-card.swiping{transition:none!important;cursor:grabbing}
+html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk),html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{background:var(--panel,#24262c)!important;color:var(--ink,#e8e9ec)!important;
+  border:1px solid color-mix(in srgb,var(--ink,#888) 12%,transparent)!important;border-radius:16px!important;
+  box-shadow:0 16px 40px rgba(0,0,0,.30),0 1px 3px rgba(0,0,0,.18)!important;
+  padding:14px 16px 12px!important;overflow:visible!important;font:400 11.5px/1.35 "Inter",var(--sans,system-ui,sans-serif)!important;letter-spacing:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show){display:block!important;background:none!important;backdrop-filter:none!important;padding:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show)>.dlg-box{overflow:visible!important;position:relative!important;width:100%!important;height:100%!important;box-sizing:border-box!important;display:flex!important;flex-direction:column!important;margin:0!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show) .dlg-msg{flex:1;overflow:auto;white-space:pre-wrap;opacity:.78;margin:4px 0 0!important;font:inherit!important}
+html.ws-tabs :is(.miu-card.miu-dlg,#dlg.show) .dlg-btns{display:flex!important;justify-content:flex-end;gap:6px;margin-top:8px!important;padding:0!important}
+html.ws-tabs :is(.miu-card:not(.miu-dlg),#miuNotice.show,#miuPrevNote.show,#miuEditNote.show,#miuSiteAsk):not(#miuSiteAsk):not(.miu-ask){display:flex!important;flex-wrap:wrap;align-content:flex-start;gap:6px 10px}
+html.ws-tabs .miu-card .ds-notice-ic,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-ic{flex:0 0 20px!important;height:20px!important;border-radius:50%!important;display:grid!important;place-items:center!important;
+  font:700 12px/1 "Inter",sans-serif!important;color:#fff!important;background:#c27a12!important;margin-top:1px!important}
+html.ws-tabs .miu-card .ds-notice-body,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-body{flex:1 1 300px;display:flex;flex-direction:column;gap:3px;min-width:0;max-height:96px;overflow:auto}
+html.ws-tabs .miu-card .ds-notice-body span,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-body span{opacity:.78;color:inherit!important;font:inherit!important}
+html.ws-tabs .miu-card .ds-notice-acts,html.ws-tabs :is(#miuNotice,#miuPrevNote,#miuEditNote) .ds-notice-acts{display:flex!important;gap:6px!important;flex:1 1 100%!important;justify-content:flex-end;margin-top:auto!important;align-self:flex-end!important}
+html.ws-tabs .miu-card :is(.dlg-title,.ds-notice-body b,h4),html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk) :is(.dlg-title,.ds-notice-body b,h4){
+  font:600 13px/1.25 "Poppins","Inter",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:inherit!important;margin:0!important;padding-right:24px}
+html.ws-tabs .miu-card :is(.btn,.ds-btn,button:not(.miu-card-x):not(.x)),html.ws-tabs :is(#dlg,#miuNotice,#miuPrevNote,#miuEditNote,#miuSiteAsk) :is(.btn,.ds-btn,.btns button){
+  font:600 11px/1 "Inter",sans-serif!important;letter-spacing:.01em!important;text-transform:none!important;height:26px!important;min-height:26px!important;
+  padding:0 11px!important;border-radius:999px!important;box-shadow:none!important}
+html.ws-tabs .miu-card.miu-back{pointer-events:none!important;filter:brightness(.9)}
+html.ws-tabs .miu-card.miu-back>*{opacity:0;transition:opacity .3s ease}
+html.ws-tabs .miu-card:not(.miu-back)>*{opacity:1;transition:opacity .3s ease .08s}
+html.ws-tabs .miu-card[style*="--i: 3"]{opacity:0!important}
+html.ws-tabs .miu-card-x,html.ws-tabs :is(#miuSiteAsk,.miu-ask) .x{position:absolute!important;top:10px!important;right:10px!important;width:22px!important;height:22px!important;border-radius:999px!important;
+  border:0!important;background:color-mix(in srgb,var(--ink,#888) 10%,transparent)!important;color:inherit!important;font:400 15px/22px system-ui,sans-serif!important;
+  padding:0!important;cursor:pointer;opacity:.7;display:grid!important;place-items:center;transition:background-color .15s,opacity .15s,color .15s}
+html.ws-tabs .miu-card-x:hover,html.ws-tabs :is(#miuSiteAsk,.miu-ask) .x:hover{opacity:1;background:#e5484d!important;color:#fff!important}
+html.ws-tabs .miu-card[data-miu-more]:not([data-miu-more=""]):not(.miu-back)::before{content:attr(data-miu-more);position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+  padding:1px 8px;border-radius:999px;background:var(--accent,#3d7bfd);color:#fff;font:700 9.5px/15px "Inter",sans-serif;letter-spacing:.03em;box-shadow:0 2px 6px rgba(0,0,0,.22);z-index:1}
+html.ws-tabs .miu-card.miu-in{animation:miuDrop .6s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--k,0) * 80ms)}
+@keyframes miuDrop{0%{translate:0 -70px;opacity:0}100%{translate:0 0;opacity:1}}
+html.ws-tabs .miu-card.miu-ghost{animation:miuLeave .34s cubic-bezier(.55,0,.75,.3) forwards!important;transition:none!important}
+html.ws-tabs .miu-card.miu-ghost.fly{animation:miuFly .34s cubic-bezier(.4,0,.7,.4) forwards!important}
+@keyframes miuLeave{to{translate:0 60px;opacity:0}}
+@keyframes miuFly{to{translate:var(--fly,520px) 24px;rotate:var(--flyr,16deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){html.ws-tabs .miu-card{transition:none!important}html.ws-tabs .miu-card.miu-in,html.ws-tabs .miu-card.miu-ghost{animation:none!important}}
 /* v1.124 — "no need to hide the log icon when scrolling": the log stays shown whatever the page is doing */
 html.ws-tabs body #logBtn{visibility:visible!important;opacity:1!important;transform:none!important;display:flex!important}
 /* v1.124 — the opening screen: the drop box stops above the band, and with the page list's gutter on the left
@@ -966,7 +1016,9 @@ function xaBanner(d){
   const cur=()=>String(site.value||"").trim().toUpperCase();
   if(!site.__xaHooked){ site.__xaHooked=true; site.__xaLast=cur();
     site.addEventListener("input",()=>{ const was=site.__xaLast, now=cur(); site.__xaLast=now;
-      if(!NAMING.site||NAMING.site===was){ NAMING.site=now; xaNamingChanged(); } }); }
+      const t=WS.tabs.find(x=>tdoc(x)===d); if(t&&t._xaEdit)t._xaEdit.site=now;
+      if(!NAMING.site||NAMING.site===was){ NAMING.site=now; }
+      xaNamingChanged(); }); }
 
   if(!d.getElementById("miuNameCss")){
     const st=d.createElement("style"); st.id="miuNameCss";
@@ -981,10 +1033,16 @@ function xaBanner(d){
       const l=d.createElement("label"); l.htmlFor="miu_nm_"+k; l.textContent=lbl;
       inp=d.createElement("input"); inp.id="miu_nm_"+k; inp.placeholder=ph; inp.spellcheck=false; inp.autocomplete="off";
       inp.className=site.className; inp.style.maxWidth=k==="id"?"130px":"200px";
-      inp.addEventListener("input",()=>{ NAMING[k]=String(inp.value||""); xaNamingChanged(); xaBannerAll(); });
+      inp.addEventListener("input",()=>{
+        const t=WS.tabs.find(x=>tdoc(x)===d), p=t&&xaParts(t);
+        if(p&&p.other){ t._xaEdit=Object.assign({site:p.site,loc:p.loc,id:p.id},t._xaEdit||{},{[k]:String(inp.value||"").toUpperCase()}); try{ twin(t)._miuRefreshName(); }catch(e){} }
+        else NAMING[k]=String(inp.value||"");
+        xaNamingChanged(); xaBannerAll(); });
       w.append(l,inp); box.appendChild(w);
     }
-    if(d.activeElement!==inp&&String(inp.value)!==String(NAMING[k]||""))inp.value=NAMING[k]||"";
+    /* v1.129 — "what's shown at the top doesn't match": the fields show what THIS tab's file is named with */
+    const tb=WS.tabs.find(x=>tdoc(x)===d), pv=tb?xaParts(tb)[k]:(NAMING[k]||"");
+    if(d.activeElement!==inp&&String(inp.value)!==String(pv||""))inp.value=pv||"";
   });
 }
 function xaBannerAll(){ WS.tabs.forEach(t=>{ try{ xaBanner(tdoc(t)); }catch(e){} }); xaNamingChanged(); }
@@ -996,24 +1054,22 @@ function xaRfdsFor(site){
     const si=xaSiteInfo(t); if(si&&U(si.site)===site)return {site,loc:si.loc||"",id:si.fa||""}; }
   return null;
 }
-function nameFor(id){
-  const t=byId(id); if(!t)return null;
+/* v1.129 — the three parts a document is named with, as one answer: the export name, the banner's fields and the
+   same-site prompt all read this, so what the top of a tab shows is what its file will be called */
+function xaParts(t){
   const U=v=>String(v||"").trim().toUpperCase();
   const own=xaOwn(t), ed=t._xaEdit, sess=U(NAMING.site);
   const ts=U((ed&&ed.site)||(t._xaParsed&&t._xaParsed.site)||xaTabSite(t)||(own&&own.site)||"");
-  let parts;
   if(ts&&sess&&ts!==sess&&t._xaSame!==true){
-    /* a document of another site: named from what you typed in the prompt, else an open RFDS of that site,
-       else its own file name (or its own RFDS pages) — never with this session's location and FA code */
     const rf=xaRfdsFor(ts), o=(own&&U(own.site)===ts)?own:null;
-    if(!ed&&!rf&&!o)return null;
-    parts=[ts,(ed&&ed.loc)||(rf&&rf.loc)||(o&&o.loc),(ed&&ed.id)||(rf&&rf.id)||(o&&o.id)];
-  } else {
-    const site=sess||ts;
-    const same=own&&U(own.site)===site, rf=site?xaRfdsFor(site):null;
-    parts=[site,NAMING.loc||(rf&&rf.loc)||(same?own.loc:""),NAMING.id||(rf&&rf.id)||(same?own.id:"")];
+    return {other:true,site:ts,loc:U((ed&&ed.loc)||(rf&&rf.loc)||(o&&o.loc)),id:U((ed&&ed.id)||(rf&&rf.id)||(o&&o.id))};
   }
-  parts=parts.map(U);
+  const site=sess||ts, same=own&&U(own.site)===site, rf=site?xaRfdsFor(site):null;
+  return {other:false,site,loc:U(NAMING.loc||(rf&&rf.loc)||(same?own.loc:"")),id:U(NAMING.id||(rf&&rf.id)||(same?own.id:""))};
+}
+function nameFor(id){
+  const t=byId(id); if(!t)return null;
+  const p=xaParts(t), parts=[p.site,p.loc,p.id];
   const pre=parts.every(Boolean)?parts.join(" - "):"";
   const ti=xaTitleFor(t);
   return (pre&&ti)?(pre+" - "+ti).replace(/[\\/:*?"<>|]+/g," ").replace(/\s{2,}/g," ").trim():null;
@@ -1024,35 +1080,33 @@ function nameFor(id){
 function xaSiteAskCheck(){
   const U=v=>String(v||"").trim().toUpperCase(), sess=U(NAMING.site); if(!sess)return;
   const t=byId(WS.active); if(!t||!t.ready||!docInfo(t)||t._xaAsk)return;
-  const own=xaOwn(t), ts=U((t._xaParsed&&t._xaParsed.site)||(own&&own.site)||"");
-  if(!ts||ts===sess)return;
+  const own=xaOwn(t), ts=U((t._xaParsed&&t._xaParsed.site)||(own&&own.site)||xaTabSite(t)||"");
+  if(!ts||ts===sess||t._xaSame===true)return;
   t._xaAsk=true; xaSiteAsk(t,ts);
 }
 function xaSiteAsk(t,ts){
   const d=tdoc(t); if(!d||d.getElementById("miuSiteAsk"))return;
   const U=v=>String(v||"").trim().toUpperCase(), esc=v=>String(v||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const own=xaOwn(t), rf=xaRfdsFor(ts), o=(own&&U(own.site)===ts)?own:{};
-  const loc=(rf&&rf.loc)||o.loc||"", id=(rf&&rf.id)||o.id||"";
+  const pp=xaParts(t), loc=pp.other?pp.loc:"", id=pp.other?pp.id:"";
   const sessTxt=[NAMING.site,NAMING.loc,NAMING.id].map(U).filter(Boolean).join(" · ");
   if(!d.getElementById("miuSiteAskCss")){ const st=d.createElement("style"); st.id="miuSiteAskCss"; st.textContent=`
-#miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 14px);transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 40px));
-  background:var(--panel,#24262c);color:var(--ink,#e8e9ec);border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;
-  box-shadow:0 14px 40px rgba(0,0,0,.35);padding:14px 16px 12px;font:13px/1.4 system-ui,sans-serif;animation:miuAskIn .22s cubic-bezier(.16,.84,.24,1) both}
-@keyframes miuAskIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-#miuSiteAsk h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
-#miuSiteAsk p{margin:0 0 10px;opacity:.8}
-#miuSiteAsk .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px;margin-bottom:10px}
-#miuSiteAsk label{display:flex;flex-direction:column;gap:3px;font-size:10px;font-weight:700;letter-spacing:.06em;opacity:.85}
-#miuSiteAsk input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:6px 8px;font:600 12px system-ui,sans-serif;text-transform:uppercase}
-#miuSiteAsk .btns{display:flex;gap:8px;justify-content:flex-end}
-#miuSiteAsk button{border:1px solid var(--line,rgba(255,255,255,.14));background:var(--panel2,rgba(255,255,255,.06));color:inherit;border-radius:9px;padding:7px 12px;font:600 12px system-ui,sans-serif;cursor:pointer}
-#miuSiteAsk button.pri{background:var(--accent,#3d7bfd);border-color:var(--accent,#3d7bfd);color:#fff}
-#miuSiteAsk .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
-  const box=d.createElement("div"); box.id="miuSiteAsk"; box.setAttribute("role","dialog");
+#miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 20px);transform:translateX(-50%);z-index:2147483000;width:440px;
+  color:var(--ink,#e8e9ec);font:13px/1.4 var(--sans,system-ui,sans-serif)}
+html.ws-tabs .miu-ask h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
+html.ws-tabs .miu-ask p{margin:4px 0 7px;opacity:.78}
+html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:8px}
+html.ws-tabs .miu-ask p{font-size:11.5px;line-height:1.35}
+html.ws-tabs .miu-ask label{display:flex;flex-direction:column;gap:2px;font:600 9.5px/1.2 "Inter",sans-serif;letter-spacing:.05em;opacity:.8}
+html.ws-tabs .miu-ask input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:5px 7px;font:600 11px "Inter",sans-serif;text-transform:uppercase}
+html.ws-tabs .miu-ask .btns{display:flex;gap:8px;justify-content:flex-end}
+html.ws-tabs .miu-ask button{border:1px solid var(--line,rgba(255,255,255,.14));background:var(--panel2,rgba(255,255,255,.06));color:inherit;border-radius:9px;padding:7px 12px;font:600 12px system-ui,sans-serif;cursor:pointer}
+html.ws-tabs .miu-ask button.pri{background:var(--accent,#3d7bfd);border-color:var(--accent,#3d7bfd);color:#fff}
+html.ws-tabs .miu-ask .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
+  const box=d.createElement("div"); box.id="miuSiteAsk"; box.className="miu-ask"; box.setAttribute("role","dialog");
   box.innerHTML=`<button class="x" title="Keep it as its own site">×</button><h4>Is this the same site?</h4>
-<p>This document is for <b>${esc(ts)}</b>. This session is naming files for <b>${esc(sessTxt)}</b>. Correct the details below if needed.</p>
+<p>This document is for <b>${esc(ts)}</b>; the session names files for <b>${esc(sessTxt)}</b>.</p>
 <div class="row"><label>SITE<input data-k="site" value="${esc(ts)}"></label><label>LOCATION<input data-k="loc" value="${esc(loc)}"></label><label>FA CODE<input data-k="id" value="${esc(id)}"></label></div>
-<div class="btns"><button class="same">Same site — name as ${esc(U(NAMING.site))}</button><button class="pri own">Different site — use these</button></div>`;
+<div class="btns"><button class="same" title="Name it as ${esc(U(NAMING.site))}">Same site</button><button class="pri own" title="Name it with the details above">Different site</button></div>`;
   const done=same=>{
     if(same){ t._xaSame=true; t._xaEdit=null; }
     else { t._xaSame=false; const e={}; box.querySelectorAll("input").forEach(i=>{ e[i.dataset.k]=U(i.value); }); t._xaEdit=e; }
@@ -1580,6 +1634,7 @@ function stripInto(t,list,left){
   try{ xaThemeWatch(d); }catch(e){}
   try{ xaRailWatch(d); }catch(e){}
   try{ xaHBar(d); }catch(e){}
+  try{ xaStackWatch(d); }catch(e){}
   const logb=d.getElementById("logBtn"), lr=logb&&logb.getBoundingClientRect();
   const cs=logb&&d.defaultView.getComputedStyle(logb);
   const dressPill=b=>{ if(cs)PILL.forEach(p=>{ try{ b.style[p]=cs[p]; }catch(e){} }); };
@@ -1760,6 +1815,101 @@ function xaPagesOpen(t){
   d.documentElement.classList.add("ws-folder");
   clearTimeout(pg.__wsFolderT);
   pg.__wsFolderT=setTimeout(()=>{ d.documentElement.classList.remove("ws-folder"); pg.style.transformOrigin=""; },340);
+}
+/* v1.129 — THE POP-UPS ARE ONE STACK OF CARDS. Ced: "make sure the prompts are showing one into another and not all
+   popping at once. make them all same size (like the recover, save editable, same site)" and "make them stack to
+   each other with one peeking through a bit, and have a cascading animation. user can swipe left right or hit
+   okay or x. the animation should be like the pop ups are going down."
+   Every prompt keeps its own markup and behaviour (the tool's dialog, its notices, the same-site card); this only
+   deals them: one card in front, the rest behind it peeking out above, all one size, dropping in one after
+   another. The front card can be swiped away left or right, closed with its ×, or answered; the next one comes
+   forward and the one that leaves drops away. */
+const XA_CARDS=["#dlg.show","#miuNotice.show","#miuPrevNote.show","#miuEditNote.show","#miuSiteAsk"];
+function xaCardDismiss(d,e){
+  if(!e)return;
+  if(e.id==="dlg"){ d.dispatchEvent(new d.defaultView.KeyboardEvent("keydown",{key:"Escape",bubbles:true})); return; }
+  if(e.id==="miuSiteAsk"){ const x=e.querySelector(".x"); if(x){ x.click(); return; } }
+  const g=e.querySelector(".ds-btn-ghost"); if(g){ g.click(); return; }
+  e.classList.remove("show");
+}
+function xaCardLeave(d,e){
+  try{
+    const r=e.getBoundingClientRect&&e.__xaRect; if(!r)return;
+    const g=e.cloneNode(true); g.removeAttribute("id"); g.querySelectorAll("[id]").forEach(x=>x.removeAttribute("id"));
+    g.classList.add("miu-card","miu-ghost","show"); g.classList.remove("miu-back","miu-in");
+    if(e.id==="dlg")g.classList.add("miu-dlg"); if(e.id==="miuSiteAsk")g.classList.add("miu-ask");
+    g.style.setProperty("--i","0"); g.style.zIndex="2147483001"; g.style.pointerEvents="none";
+    if(e.__xaFly){ g.style.setProperty("--fly",(e.__xaFly*560)+"px"); g.style.setProperty("--flyr",(e.__xaFly*20)+"deg"); g.classList.add("fly"); }
+    g.style.translate=e.style.translate||""; g.style.rotate=e.style.rotate||"";
+    d.body.appendChild(g); setTimeout(()=>g.remove(),420);
+  }catch(_){}
+  e.__xaFly=0; e.style.translate=""; e.style.rotate="";
+  e.classList.remove("miu-card","miu-back","miu-in","miu-dlg"); e.style.removeProperty("--i"); e.style.zIndex="";
+  const x=e.querySelector(":scope > .miu-card-x, :scope > .dlg-box > .miu-card-x"); if(x)x.remove();
+}
+function xaCardSwipe(d,e){
+  if(e.__xaSw)return; e.__xaSw=true;
+  e.addEventListener("pointerdown",ev=>{
+    if(e.classList.contains("miu-back")||ev.button!==0)return;
+    if(ev.target.closest("button,input,select,textarea,a,label"))return;
+    const x0=ev.clientX; let dx=0, on=false;
+    const mv=m=>{ dx=m.clientX-x0; if(!on&&Math.abs(dx)>6){ on=true; e.classList.add("swiping"); try{ e.setPointerCapture(ev.pointerId); }catch(_){} }
+      if(on){ e.style.translate=dx+"px 0"; e.style.rotate=(dx/28)+"deg"; } };
+    const up=()=>{ d.removeEventListener("pointermove",mv,true); d.removeEventListener("pointerup",up,true); d.removeEventListener("pointercancel",up,true);
+      e.classList.remove("swiping");
+      if(on&&Math.abs(dx)>90){ e.__xaFly=Math.sign(dx); xaCardDismiss(d,e); }
+      else { e.style.translate=""; e.style.rotate=""; } };
+    d.addEventListener("pointermove",mv,true); d.addEventListener("pointerup",up,true); d.addEventListener("pointercancel",up,true);
+  });
+}
+function xaStackSync(d){
+  if(!d||!d.body)return;
+  const vis=[]; XA_CARDS.forEach(q=>{ const e=d.querySelector(q); if(e&&vis.indexOf(e)<0)vis.push(e); });
+  let order=(d.__xaStack||[]).slice();
+  order.filter(e=>vis.indexOf(e)<0).forEach(e=>xaCardLeave(d,e));
+  order=order.filter(e=>vis.indexOf(e)>=0);
+  const fresh=[];
+  vis.forEach(e=>{ if(order.indexOf(e)<0){ order.push(e); fresh.push(e); } });
+  /* a question the tool is waiting on comes to the front */
+  order.sort((a,b)=>(b.id==="dlg")-(a.id==="dlg"));
+  d.__xaStack=order;
+  /* v1.130 — change only what differs: setting a class or a property that is already so still counts as a change
+     to the observer, and it fed itself */
+  const cls=(e,c,on)=>{ if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on); };
+  order.forEach((e,i)=>{
+    cls(e,"miu-card",1); cls(e,"miu-back",i>0); if(e.id==="dlg")cls(e,"miu-dlg",1); if(e.id==="miuSiteAsk")cls(e,"miu-ask",1);
+    const iv=String(Math.min(i,3)), zv=String(2147483000-i), mv=(i===0&&order.length>1)?("+"+(order.length-1)):"";
+    if(e.style.getPropertyValue("--i")!==iv)e.style.setProperty("--i",iv);
+    if(e.style.zIndex!==zv)e.style.zIndex=zv;
+    if((e.dataset.miuMore||"")!==mv)e.dataset.miuMore=mv;
+    if(!e.querySelector(".miu-card-x")&&e.id!=="miuSiteAsk"){
+      const x=d.createElement("button"); x.type="button"; x.className="miu-card-x"; x.title="Dismiss"; x.setAttribute("aria-label","Dismiss"); x.textContent="×";
+      x.onclick=ev=>{ ev.stopPropagation(); xaCardDismiss(d,e); };
+      (e.id==="dlg"?(e.querySelector(".dlg-box")||e):e).appendChild(x);
+    }
+    xaCardSwipe(d,e);
+  });
+  fresh.forEach((e,k)=>{ e.classList.remove("miu-in"); void e.offsetWidth; e.style.setProperty("--k",String(k)); e.classList.add("miu-in");
+    setTimeout(()=>e.classList.remove("miu-in"),700+k*90); });
+  requestAnimationFrame(()=>order.forEach(e=>{ try{ e.__xaRect=e.getBoundingClientRect(); }catch(_){} }));
+  if(d.documentElement.classList.contains("miu-stack")!==order.length>0)d.documentElement.classList.toggle("miu-stack",order.length>0);
+  /* and the records this pass caused are dropped, so it never answers itself */
+  (d.__xaStackObs||[]).forEach(o=>{ try{ o.takeRecords(); }catch(_){} });
+}
+function xaStackWatch(d){
+  if(!d||d.__xaStackW||!d.body)return; d.__xaStackW=true;
+  const w=d.defaultView; let q=0;
+  const go=()=>{ if(q)return; q=1; w.queueMicrotask(()=>{ q=0; try{ xaStackSync(d); }catch(e){} }); };
+  const watched=new Set(); d.__xaStackObs=[];
+  /* only a change of whether a prompt is SHOWN matters: the show class, or a prompt arriving or leaving */
+  const shown=e=>e.classList.contains("show");
+  const attach=()=>{ ["dlg","miuNotice","miuPrevNote","miuEditNote"].forEach(id=>{ const e=d.getElementById(id);
+    if(e&&!watched.has(e)){ watched.add(e); let was=shown(e);
+      const o=new w.MutationObserver(()=>{ const now=shown(e); if(now!==was){ was=now; go(); } });
+      o.observe(e,{attributes:true,attributeFilter:["class"]}); d.__xaStackObs.push(o); } }); };
+  const bo=new w.MutationObserver(recs=>{ if(recs.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!(n.classList&&n.classList.contains("miu-ghost"))))){ attach(); go(); } });
+  bo.observe(d.body,{childList:true}); d.__xaStackObs.push(bo);
+  attach(); go();
 }
 /* v1.128 — the horizontal slider above the tabs. It follows whichever element scrolls sideways (the page, or
    the pages column) and drives it back: drag the thumb, or click the track to jump. */
@@ -2104,6 +2254,8 @@ async function sessionSync(force){
   _sessBusy=true;
   try{
     const docs=sessionDocs();
+    /* v1.130 — an empty workspace never replaces the last session */
+    if(!docs.length)return;
     const sig=docs.map(d=>d.key+(d.active?"*":"")).join(";");
     if(sig===_sessSig&&!force)return;
     for(const d of docs){
@@ -2132,10 +2284,9 @@ async function sessionBoot(t0){
         "\n\nThey reopen in the tools they were in, with the redlines saved in this browser.",
       buttons:[{id:"yes",label:"Recover",primary:true},{id:"no",label:"Start fresh"}]});
   }catch(e){ go="no"; }
-  if(go!=="yes"){
-    try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); }catch(e){}
-    _sessOn=true; return;
-  }
+  /* v1.130 — "Start fresh" no longer forgets the session: it stays in this browser and is offered again after the
+     next refresh, until other documents are opened (they are then the last session) or Clear saved markings */
+  if(go!=="yes"){ _sessOn=true; return; }
   let usedFirst=false, front=null, n=0;
   const order=new Map();
   for(const d of docs){
@@ -2230,6 +2381,7 @@ async function start(){
     open:openTab,activate,close:closeTab,toggle:toggleTool,doc:id=>tdoc(byId(id)),win:id=>twin(byId(id)),active:()=>WS.active,
     /* v1.120 — the session's site / location / site ID, and the name a tab's export takes from them */
     nameFor:id=>{ try{ xaLearnNames(); return nameFor(id); }catch(e){ return null; } },
+    forgetSession:async()=>{ try{ await wsdb.del("ws_session"); for(const k of await wsdb.keys("ws_doc:"))await wsdb.del(k); _sessStored.clear(); _sessSig=""; return true; }catch(e){ return false; } },
     naming:v=>{ if(v&&typeof v==="object")["site","loc","id"].forEach(k=>{ if(v[k]!=null)NAMING[k]=String(v[k]); }); return Object.assign({},NAMING); }};
   return true;
 }

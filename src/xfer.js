@@ -427,3 +427,45 @@
   }
   window._miuRefreshName=function(){ try{ updateFnamePreview(); }catch(e){ try{ show(); }catch(_){} } };
 })();
+
+/* v1.130 — Ced: "even if the prompt was no, always ask to recover last edits unless the user explicitly used clear
+   saved markings". Two halves, both in each tool:
+   · an EMPTY set is never saved over a saved set that has redlines — answering "Start fresh" (or opening the PDF
+     and not touching it) leaves the last edits in this browser, so they are offered again next time;
+   · Clear saved markings is the one way to forget them, and it now forgets the workspace's last session too. */
+(function(){
+  try{
+    if(typeof autosave==="function"&&typeof saveKey==="function"&&typeof store!=="undefined"&&typeof _lsUnpack==="function"){
+      const a0=autosave;
+      autosave=function(){
+        const me=this, args=arguments;
+        try{
+          if(S&&S.doc&&!(S.annos||[]).length&&!(S.lines||[]).length){
+            const k=saveKey();
+            (async()=>{
+              let keep=false;
+              try{ const raw=await store.get(k); if(raw){ const o=await _lsUnpack(raw); keep=!!(o&&(((o.annos||[]).length)||((o.lines||[]).length))); } }catch(e){}
+              if(keep){ try{ LOG("Autosave: nothing on screen — the redlines saved for this PDF are kept, so they are offered again"); }catch(e){} return; }
+              a0.apply(me,args);
+            })();
+            return;
+          }
+        }catch(e){}
+        return a0.apply(this,arguments);
+      };
+    }
+    if(typeof clearSavedMarkings==="function"){
+      const c0=clearSavedMarkings;
+      clearSavedMarkings=async function(){
+        const r=await c0.apply(this,arguments);
+        try{
+          const left=(typeof savedMarkingKeys==="function")?await savedMarkingKeys():null;
+          if(left&&!left.length&&window.parent&&window.parent!==window&&window.parent.MIU_WS&&window.parent.MIU_WS.forgetSession)
+            await window.parent.MIU_WS.forgetSession();
+        }catch(e){}
+        return r;
+      };
+      const b=document.getElementById("cacheBtn"); if(b)b.onclick=()=>clearSavedMarkings();
+    }
+  }catch(e){}
+})();

@@ -108,7 +108,9 @@ function xaBanner(d){
   const cur=()=>String(site.value||"").trim().toUpperCase();
   if(!site.__xaHooked){ site.__xaHooked=true; site.__xaLast=cur();
     site.addEventListener("input",()=>{ const was=site.__xaLast, now=cur(); site.__xaLast=now;
-      if(!NAMING.site||NAMING.site===was){ NAMING.site=now; xaNamingChanged(); } }); }
+      const t=WS.tabs.find(x=>tdoc(x)===d); if(t&&t._xaEdit)t._xaEdit.site=now;
+      if(!NAMING.site||NAMING.site===was){ NAMING.site=now; }
+      xaNamingChanged(); }); }
 
   if(!d.getElementById("miuNameCss")){
     const st=d.createElement("style"); st.id="miuNameCss";
@@ -123,10 +125,16 @@ function xaBanner(d){
       const l=d.createElement("label"); l.htmlFor="miu_nm_"+k; l.textContent=lbl;
       inp=d.createElement("input"); inp.id="miu_nm_"+k; inp.placeholder=ph; inp.spellcheck=false; inp.autocomplete="off";
       inp.className=site.className; inp.style.maxWidth=k==="id"?"130px":"200px";
-      inp.addEventListener("input",()=>{ NAMING[k]=String(inp.value||""); xaNamingChanged(); xaBannerAll(); });
+      inp.addEventListener("input",()=>{
+        const t=WS.tabs.find(x=>tdoc(x)===d), p=t&&xaParts(t);
+        if(p&&p.other){ t._xaEdit=Object.assign({site:p.site,loc:p.loc,id:p.id},t._xaEdit||{},{[k]:String(inp.value||"").toUpperCase()}); try{ twin(t)._miuRefreshName(); }catch(e){} }
+        else NAMING[k]=String(inp.value||"");
+        xaNamingChanged(); xaBannerAll(); });
       w.append(l,inp); box.appendChild(w);
     }
-    if(d.activeElement!==inp&&String(inp.value)!==String(NAMING[k]||""))inp.value=NAMING[k]||"";
+    /* v1.129 — "what's shown at the top doesn't match": the fields show what THIS tab's file is named with */
+    const tb=WS.tabs.find(x=>tdoc(x)===d), pv=tb?xaParts(tb)[k]:(NAMING[k]||"");
+    if(d.activeElement!==inp&&String(inp.value)!==String(pv||""))inp.value=pv||"";
   });
 }
 function xaBannerAll(){ WS.tabs.forEach(t=>{ try{ xaBanner(tdoc(t)); }catch(e){} }); xaNamingChanged(); }
@@ -138,24 +146,22 @@ function xaRfdsFor(site){
     const si=xaSiteInfo(t); if(si&&U(si.site)===site)return {site,loc:si.loc||"",id:si.fa||""}; }
   return null;
 }
-function nameFor(id){
-  const t=byId(id); if(!t)return null;
+/* v1.129 — the three parts a document is named with, as one answer: the export name, the banner's fields and the
+   same-site prompt all read this, so what the top of a tab shows is what its file will be called */
+function xaParts(t){
   const U=v=>String(v||"").trim().toUpperCase();
   const own=xaOwn(t), ed=t._xaEdit, sess=U(NAMING.site);
   const ts=U((ed&&ed.site)||(t._xaParsed&&t._xaParsed.site)||xaTabSite(t)||(own&&own.site)||"");
-  let parts;
   if(ts&&sess&&ts!==sess&&t._xaSame!==true){
-    /* a document of another site: named from what you typed in the prompt, else an open RFDS of that site,
-       else its own file name (or its own RFDS pages) — never with this session's location and FA code */
     const rf=xaRfdsFor(ts), o=(own&&U(own.site)===ts)?own:null;
-    if(!ed&&!rf&&!o)return null;
-    parts=[ts,(ed&&ed.loc)||(rf&&rf.loc)||(o&&o.loc),(ed&&ed.id)||(rf&&rf.id)||(o&&o.id)];
-  } else {
-    const site=sess||ts;
-    const same=own&&U(own.site)===site, rf=site?xaRfdsFor(site):null;
-    parts=[site,NAMING.loc||(rf&&rf.loc)||(same?own.loc:""),NAMING.id||(rf&&rf.id)||(same?own.id:"")];
+    return {other:true,site:ts,loc:U((ed&&ed.loc)||(rf&&rf.loc)||(o&&o.loc)),id:U((ed&&ed.id)||(rf&&rf.id)||(o&&o.id))};
   }
-  parts=parts.map(U);
+  const site=sess||ts, same=own&&U(own.site)===site, rf=site?xaRfdsFor(site):null;
+  return {other:false,site,loc:U(NAMING.loc||(rf&&rf.loc)||(same?own.loc:"")),id:U(NAMING.id||(rf&&rf.id)||(same?own.id:""))};
+}
+function nameFor(id){
+  const t=byId(id); if(!t)return null;
+  const p=xaParts(t), parts=[p.site,p.loc,p.id];
   const pre=parts.every(Boolean)?parts.join(" - "):"";
   const ti=xaTitleFor(t);
   return (pre&&ti)?(pre+" - "+ti).replace(/[\\/:*?"<>|]+/g," ").replace(/\s{2,}/g," ").trim():null;
@@ -166,35 +172,33 @@ function nameFor(id){
 function xaSiteAskCheck(){
   const U=v=>String(v||"").trim().toUpperCase(), sess=U(NAMING.site); if(!sess)return;
   const t=byId(WS.active); if(!t||!t.ready||!docInfo(t)||t._xaAsk)return;
-  const own=xaOwn(t), ts=U((t._xaParsed&&t._xaParsed.site)||(own&&own.site)||"");
-  if(!ts||ts===sess)return;
+  const own=xaOwn(t), ts=U((t._xaParsed&&t._xaParsed.site)||(own&&own.site)||xaTabSite(t)||"");
+  if(!ts||ts===sess||t._xaSame===true)return;
   t._xaAsk=true; xaSiteAsk(t,ts);
 }
 function xaSiteAsk(t,ts){
   const d=tdoc(t); if(!d||d.getElementById("miuSiteAsk"))return;
   const U=v=>String(v||"").trim().toUpperCase(), esc=v=>String(v||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const own=xaOwn(t), rf=xaRfdsFor(ts), o=(own&&U(own.site)===ts)?own:{};
-  const loc=(rf&&rf.loc)||o.loc||"", id=(rf&&rf.id)||o.id||"";
+  const pp=xaParts(t), loc=pp.other?pp.loc:"", id=pp.other?pp.id:"";
   const sessTxt=[NAMING.site,NAMING.loc,NAMING.id].map(U).filter(Boolean).join(" · ");
   if(!d.getElementById("miuSiteAskCss")){ const st=d.createElement("style"); st.id="miuSiteAskCss"; st.textContent=`
-#miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 14px);transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 40px));
-  background:var(--panel,#24262c);color:var(--ink,#e8e9ec);border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;
-  box-shadow:0 14px 40px rgba(0,0,0,.35);padding:14px 16px 12px;font:13px/1.4 system-ui,sans-serif;animation:miuAskIn .22s cubic-bezier(.16,.84,.24,1) both}
-@keyframes miuAskIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-#miuSiteAsk h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
-#miuSiteAsk p{margin:0 0 10px;opacity:.8}
-#miuSiteAsk .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px;margin-bottom:10px}
-#miuSiteAsk label{display:flex;flex-direction:column;gap:3px;font-size:10px;font-weight:700;letter-spacing:.06em;opacity:.85}
-#miuSiteAsk input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:6px 8px;font:600 12px system-ui,sans-serif;text-transform:uppercase}
-#miuSiteAsk .btns{display:flex;gap:8px;justify-content:flex-end}
-#miuSiteAsk button{border:1px solid var(--line,rgba(255,255,255,.14));background:var(--panel2,rgba(255,255,255,.06));color:inherit;border-radius:9px;padding:7px 12px;font:600 12px system-ui,sans-serif;cursor:pointer}
-#miuSiteAsk button.pri{background:var(--accent,#3d7bfd);border-color:var(--accent,#3d7bfd);color:#fff}
-#miuSiteAsk .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
-  const box=d.createElement("div"); box.id="miuSiteAsk"; box.setAttribute("role","dialog");
+#miuSiteAsk{position:fixed;left:50%;bottom:calc(var(--ws-lift,48px) + 20px);transform:translateX(-50%);z-index:2147483000;width:440px;
+  color:var(--ink,#e8e9ec);font:13px/1.4 var(--sans,system-ui,sans-serif)}
+html.ws-tabs .miu-ask h4{margin:0 0 4px;font-size:14px;letter-spacing:.02em}
+html.ws-tabs .miu-ask p{margin:4px 0 7px;opacity:.78}
+html.ws-tabs .miu-ask .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;margin-bottom:8px}
+html.ws-tabs .miu-ask p{font-size:11.5px;line-height:1.35}
+html.ws-tabs .miu-ask label{display:flex;flex-direction:column;gap:2px;font:600 9.5px/1.2 "Inter",sans-serif;letter-spacing:.05em;opacity:.8}
+html.ws-tabs .miu-ask input{width:100%;min-width:0;box-sizing:border-box;background:var(--panel2,rgba(255,255,255,.06));color:inherit;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:5px 7px;font:600 11px "Inter",sans-serif;text-transform:uppercase}
+html.ws-tabs .miu-ask .btns{display:flex;gap:8px;justify-content:flex-end}
+html.ws-tabs .miu-ask button{border:1px solid var(--line,rgba(255,255,255,.14));background:var(--panel2,rgba(255,255,255,.06));color:inherit;border-radius:9px;padding:7px 12px;font:600 12px system-ui,sans-serif;cursor:pointer}
+html.ws-tabs .miu-ask button.pri{background:var(--accent,#3d7bfd);border-color:var(--accent,#3d7bfd);color:#fff}
+html.ws-tabs .miu-ask .x{position:absolute;top:8px;right:10px;padding:2px 8px;border:0;background:transparent;font-size:16px;opacity:.6}`; d.head.appendChild(st); }
+  const box=d.createElement("div"); box.id="miuSiteAsk"; box.className="miu-ask"; box.setAttribute("role","dialog");
   box.innerHTML=`<button class="x" title="Keep it as its own site">×</button><h4>Is this the same site?</h4>
-<p>This document is for <b>${esc(ts)}</b>. This session is naming files for <b>${esc(sessTxt)}</b>. Correct the details below if needed.</p>
+<p>This document is for <b>${esc(ts)}</b>; the session names files for <b>${esc(sessTxt)}</b>.</p>
 <div class="row"><label>SITE<input data-k="site" value="${esc(ts)}"></label><label>LOCATION<input data-k="loc" value="${esc(loc)}"></label><label>FA CODE<input data-k="id" value="${esc(id)}"></label></div>
-<div class="btns"><button class="same">Same site — name as ${esc(U(NAMING.site))}</button><button class="pri own">Different site — use these</button></div>`;
+<div class="btns"><button class="same" title="Name it as ${esc(U(NAMING.site))}">Same site</button><button class="pri own" title="Name it with the details above">Different site</button></div>`;
   const done=same=>{
     if(same){ t._xaSame=true; t._xaEdit=null; }
     else { t._xaSame=false; const e={}; box.querySelectorAll("input").forEach(i=>{ e[i.dataset.k]=U(i.value); }); t._xaEdit=e; }
